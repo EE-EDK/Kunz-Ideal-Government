@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<!--
+  SUPERSEDED 2026-10-04 — kept for history, do not edit.
+  Replaced by ../government_master_v2.html, which carries the document tabs and
+  this 3D graph together and derives both from one DATA object.
+  This file is the v1 graph as of the project brief v1.0 (2026-06-02):
+  1A open, Option D unconfirmed. Its state is out of date.
+  Measured 2026-10-04 in headless Chromium: the HUD reports 91 nodes. The brief
+  says 110; v1 does not draw the 25 constitutional items as nodes.
+-->
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ideal Government — Design Web v1</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { overflow:hidden; background:#000; font-family:'Courier New', monospace; }
+canvas { display:block; }
+
+#hud {
+  position:absolute; top:14px; left:14px;
+  color:#8af; background:rgba(0,5,20,0.85);
+  padding:10px 14px; border-radius:6px;
+  font-size:12px; z-index:100; pointer-events:none;
+  border:1px solid rgba(80,140,255,0.3);
+  line-height:1.7;
+}
+#controls {
+  position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+  color:#789; background:rgba(0,5,20,0.8);
+  padding:8px 18px; border-radius:8px;
+  font-size:11px; z-index:100; text-align:center; pointer-events:none;
+  border:1px solid rgba(80,140,255,0.2);
+}
+#legend {
+  position:absolute; top:14px; right:14px;
+  color:#aaa; background:rgba(0,5,20,0.85);
+  padding:10px 14px; border-radius:6px;
+  font-size:11px; z-index:100; pointer-events:none;
+  border:1px solid rgba(80,140,255,0.3);
+  line-height:2;
+}
+#legend span { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+
+/* Detail panel */
+#detail {
+  position:absolute; top:50%; right:20px; transform:translateY(-50%);
+  width:320px; max-height:70vh; overflow-y:auto;
+  background:rgba(0,5,25,0.95); color:#cde;
+  padding:18px; border-radius:8px;
+  font-size:12px; z-index:200; line-height:1.7;
+  border:1px solid rgba(80,140,255,0.5);
+  display:none;
+  scrollbar-width:thin; scrollbar-color:#334 #001;
+}
+#detail h2 { color:#8af; font-size:14px; margin-bottom:8px; border-bottom:1px solid rgba(80,140,255,0.3); padding-bottom:6px; }
+#detail h3 { color:#6af; font-size:12px; margin:10px 0 4px; }
+#detail .status { font-size:11px; margin-bottom:4px; }
+#detail .resolved { color:#4f8; }
+#detail .inprogress { color:#fa4; }
+#detail .notstarted { color:#678; }
+#detail .flagged { color:#f84; }
+#close-btn {
+  position:absolute; top:8px; right:10px;
+  color:#8af; cursor:pointer; font-size:16px;
+  pointer-events:all; background:none; border:none;
+}
+#close-btn:hover { color:#fff; }
+#tooltip {
+  position:absolute; pointer-events:none;
+  background:rgba(0,5,25,0.9); color:#8af;
+  padding:5px 10px; border-radius:4px; font-size:11px;
+  border:1px solid rgba(80,140,255,0.4);
+  display:none; z-index:150; white-space:nowrap;
+}
+</style>
+</head><body>
+<div id="hud">
+  FPS: <span id="fps">--</span><br>
+  Nodes: <span id="nodecount">--</span><br>
+  State: <span id="state">EXPLORE</span>
+</div>
+<div id="legend">
+  <div><span style="background:#4f8"></span>Resolved ✅</div>
+  <div><span style="background:#fa4; animation:pulse 1.5s infinite"></span>In Progress 🔄</div>
+  <div><span style="background:#334; border:1px solid #678"></span>Not Started ⬜</div>
+  <div><span style="background:#f84"></span>Flagged ⚠️</div>
+  <div><span style="background:#adf; width:14px; height:14px; border-radius:3px"></span>Layer Hub</div>
+</div>
+<div id="detail">
+  <button id="close-btn" onclick="closeDetail()">✕</button>
+  <h2 id="d-title">—</h2>
+  <div id="d-body"></div>
+</div>
+<div id="tooltip"></div>
+<div id="controls">Drag to orbit &nbsp;|&nbsp; Scroll to zoom &nbsp;|&nbsp; Click node to inspect &nbsp;|&nbsp; ESC to close panel</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+const C = {
+  BG:         0x000510,
+  AMBIENT:    0x0a1428,
+  RESOLVED:   0x33ff88,
+  INPROGRESS: 0xffaa33,
+  NOTSTARTED: 0x223355,
+  FLAGGED:    0xff8833,
+  LAYER:      0x88aaff,
+  CONST_HUB:  0xffd700,
+  EDGE_MAIN:  0x1a3a6a,
+  EDGE_HIGH:  0x4488ff,
+  FOG:        0x000510,
+};
+
+const STATUS = { RESOLVED:'resolved', INPROGRESS:'inprogress', NOTSTARTED:'notstarted', FLAGGED:'flagged' };
+
+// ─── GOVERNMENT DATA ──────────────────────────────────────────────────────────
+// Each layer: id, label, color, position, items[]
+// Each item: id, label, status, description, subitems[]
+
+const LAYERS = [
+  {
+    id:'const', label:'Constitutional\nLayer', color:C.CONST_HUB,
+    pos:[0,0,0], isHub:true,
+    description:'The immutable core document. Additive-only. Recognizes natural rights. All unlisted powers default to cells. No international authority recognized.',
+    items:[
+      { id:'c1',  label:'Additive-only amendment',       status:STATUS.RESOLVED,   desc:'3/4 coordination body + 75% popular supermajority to add. Never subtractive.' },
+      { id:'c2',  label:'Natural rights recognized',     status:STATUS.RESOLVED,   desc:'Rights recognized, not granted. Source-agnostic: deism, Christianity, secular reason.' },
+      { id:'c3',  label:'NAP as default norm',           status:STATUS.RESOLVED,   desc:'Non-Aggression Principle is the baseline behavioral standard. Voluntarism first.' },
+      { id:'c4',  label:'10th/9th analog',               status:STATUS.RESOLVED,   desc:'All unlisted powers default explicitly to cells. No implied federal authority.' },
+      { id:'c5',  label:'No international authority',    status:STATUS.RESOLVED,   desc:'System sovereignty is absolute. International cooperation is transactional, not binding.' },
+      { id:'c6',  label:'Speech — radical, NAP-bounded', status:STATUS.RESOLVED,   desc:'Maximum freedom of speech. NAP is the only limit. Cells handle nuance.' },
+      { id:'c7',  label:'Religion — NAP-tested',         status:STATUS.RESOLVED,   desc:'Subsumed under speech. Voluntary practice protected. Governance application that violates NAP = void.' },
+      { id:'c8',  label:'Arms — tiered',                 status:STATUS.RESOLVED,   desc:'Household issue baseline. Personal through Class III constitutional. Cell militia for heavy. WMD equally distributed.' },
+      { id:'c9',  label:'Travel — citizen floor',        status:STATUS.RESOLVED,   desc:'Search/seizure protections apply everywhere. Cell-licensed nuance (driving, etc.).' },
+      { id:'c10', label:'V+1 criminal standard',         status:STATUS.RESOLVED,   desc:'Retributive proportionality plus one degree for violent crime. Massive deterrent architecture.' },
+      { id:'c11', label:'Execution — tiered delegation', status:STATUS.RESOLVED,   desc:'Victim → volunteer pool → automated chamber. Randomized actuation, fire cleanup. No permanent executor class.' },
+      { id:'c12', label:'National security body',        status:STATUS.RESOLVED,   desc:'Transparently chartered. Subsumes FBI/CIA/NSA. No domestic surveillance authority.' },
+      { id:'c13', label:'Oversight body',                status:STATUS.RESOLVED,   desc:'Elected separately. Dual: internal accountability + diplomatic interface. Hard-scoped.' },
+      { id:'c14', label:'Immigration — tiered',          status:STATUS.RESOLVED,   desc:'Foreign nationals: zero constitutional standing. Body floor + cell acceptance. Arduous citizenship path.' },
+      { id:'c15', label:'Resource contribution system',  status:STATUS.RESOLVED,   desc:'Value-percentage based. 10-year review cycle. No default income tax.' },
+      { id:'c16', label:'Parity number system',          status:STATUS.RESOLVED,   desc:'Technocratic, sector-owned, publicly transparent. All businesses require parity number at founding.' },
+      { id:'c17', label:'Progressive wealth equation',   status:STATUS.RESOLVED,   desc:'Significant wealth permitted. Takeover-scale accumulation structurally prevented via ceiling.' },
+      { id:'c18', label:'Birth accounts',                status:STATUS.RESOLVED,   desc:'Body floor + cell additive. Funded from cell value percentages. No citizen starts at zero.' },
+      { id:'c19', label:'No mandatory welfare',          status:STATUS.RESOLVED,   desc:'Voluntary support system + birth accounts replaces mandatory welfare.' },
+      { id:'c20', label:'Early adulthood petition',      status:STATUS.RESOLVED,   desc:'12+ with 75% judicial panel + mandatory parental inclusion. Rare genius cases can access agency early.' },
+      { id:'c21', label:'Cell absorption rules',         status:STATUS.RESOLVED,   desc:'Competitive incentive market. 90% dual supermajority. Accumulation ceiling enforced.' },
+      { id:'c22', label:'Cell disbandment — prohibited', status:STATUS.RESOLVED,   desc:'Cells cannot be dissolved. Only absorbed with dual supermajority.' },
+      { id:'c23', label:'New cell formation process',    status:STATUS.RESOLVED,   desc:'Body-wide formal process. Resource allocation review triggered on instantiation.' },
+      { id:'c24', label:'WMD equal distribution',        status:STATUS.RESOLVED,   desc:'Capability-defined (10k+ casualties or 1+ sq mile). Equal custody across cells. Cross-cell manning.' },
+      { id:'c25', label:'Inter-cell movement',           status:STATUS.RESOLVED,   desc:'Citizen-preferenced process. Merit/achievement transfer pathway. Body citizenship portable.' },
+    ]
+  },
+  {
+    id:'l1', label:'Layer 1\nFoundation', color:C.LAYER,
+    pos:[-18,6,0],
+    description:'Rights arbitration, NAP enforcement, hierarchy constraints. The enforcement substrate beneath the constitutional text.',
+    items:[
+      { id:'1a', label:'1A — Rights Arbitration Body', status:STATUS.INPROGRESS, desc:'Who interprets constitution when cell law conflicts? Option D (hybrid text-first + rotating panel) under consideration. Glossary requirement flagged.',
+        subitems:[
+          { label:'Structure selected (A/B/C/D)', status:STATUS.INPROGRESS },
+          { label:'Qualification standards defined', status:STATUS.NOTSTARTED },
+          { label:'Scope limits chartered', status:STATUS.NOTSTARTED },
+          { label:'Plain-language glossary confirmed', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'1b', label:'1B — NAP Edge Cases', status:STATUS.NOTSTARTED, desc:'Fraud, cross-cell environmental damage, psychological coercion, negligence. Need constitutional answer or defined arbitration pathway.',
+        subitems:[
+          { label:'Fraud definition', status:STATUS.NOTSTARTED },
+          { label:'Cross-cell environmental damage', status:STATUS.NOTSTARTED },
+          { label:'Psychological coercion', status:STATUS.NOTSTARTED },
+          { label:'Negligence causing harm', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'1c', label:'1C — Enforcement Hierarchy', status:STATUS.NOTSTARTED, desc:'Who enforces body-level constitutional violations if a cell refuses? Coordination body has no enforcement arm specified.',
+        subitems:[
+          { label:'Mechanism against rogue cells', status:STATUS.NOTSTARTED },
+          { label:'Enforcement arm definition', status:STATUS.NOTSTARTED },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l2', label:'Layer 2\nStructure', color:C.LAYER,
+    pos:[-8,12,-16],
+    description:'Cell model specifics, coordination body detail, minimum central functions. The skeletal architecture of the system.',
+    items:[
+      { id:'2a', label:'2A — Min Central Functions', status:STATUS.NOTSTARTED, desc:'Enumerate what must exist at body level vs optional. Currency, standards body, courts, treaty functions.',
+        subitems:[]
+      },
+      { id:'2b', label:'2B — Cell Internal Gov Floor', status:STATUS.NOTSTARTED, desc:'Constitutional minimum for cell governance? Must be capable of producing a delegate. Can a cell be internally monarchic?',
+        subitems:[]
+      },
+      { id:'2c', label:'2C — Cell Size / Subdivision', status:STATUS.NOTSTARTED, desc:'Population growth is uneven. When does a cell become too large? Subdivision trigger needed.',
+        subitems:[]
+      },
+      { id:'2d', label:'2D — Coordination Body Detail', status:STATUS.NOTSTARTED, desc:'Delegate count, technocratic sectors, quorum, voting thresholds, term lengths, emergency sessions.',
+        subitems:[
+          { label:'Delegate count (equal or pop-weighted)', status:STATUS.NOTSTARTED },
+          { label:'Technocratic sector count/definition', status:STATUS.NOTSTARTED },
+          { label:'Quorum requirements', status:STATUS.NOTSTARTED },
+          { label:'Voting thresholds by decision type', status:STATUS.NOTSTARTED },
+          { label:'Term lengths', status:STATUS.NOTSTARTED },
+          { label:'Emergency session trigger', status:STATUS.NOTSTARTED },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l3', label:'Layer 3\nEconomic', color:C.LAYER,
+    pos:[8,12,-16],
+    description:'Capital, property, currency, technocratic federations. The economic substrate and its rules.',
+    items:[
+      { id:'3a', label:'3A — Currency Model', status:STATUS.NOTSTARTED, desc:'Single body currency, cell currencies, or open competition? Monetary authority? Commodity/fiat/crypto-style?',
+        subitems:[]
+      },
+      { id:'3b', label:'3B — Property Rights', status:STATUS.NOTSTARTED, desc:'Land ownership theory, intellectual property, commons/cross-cell resources, abandoned property reversion.',
+        subitems:[
+          { label:'Land ownership theory', status:STATUS.NOTSTARTED },
+          { label:'Intellectual property duration', status:STATUS.NOTSTARTED },
+          { label:'Commons / cross-cell resources', status:STATUS.NOTSTARTED },
+          { label:'Abandoned property reversion', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'3c', label:'3C — Cross-Cell Contracts', status:STATUS.NOTSTARTED, desc:'Which cell\'s law governs cross-cell contracts? Who enforces? No interstate equivalent defined.',
+        subitems:[]
+      },
+      { id:'3d', label:'3D — Technocratic Federations', status:STATUS.NOTSTARTED, desc:'What sectors exist at body level? Permanent or dynamic? Regulatory vs advisory authority? Cell economy interaction.',
+        subitems:[
+          { label:'Sector list defined', status:STATUS.NOTSTARTED },
+          { label:'Permanent vs dynamic sectors', status:STATUS.NOTSTARTED },
+          { label:'Regulatory vs advisory authority', status:STATUS.NOTSTARTED },
+          { label:'Cell economy interaction model', status:STATUS.NOTSTARTED },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l4', label:'Layer 4\nSocial', color:C.LAYER,
+    pos:[18,6,0],
+    description:'Children, urban policy, family, cultural substrate. The human layer of the system.',
+    items:[
+      { id:'4a', label:'4A — Child Protection', status:STATUS.NOTSTARTED, desc:'V+1 multiplier for crimes against children? Standing when parents are perpetrators? Body vs cell jurisdiction?',
+        subitems:[
+          { label:'V+1 severity multiplier for children', status:STATUS.NOTSTARTED },
+          { label:'Standing when parents are perpetrators', status:STATUS.NOTSTARTED },
+          { label:'Body vs cell jurisdiction', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'4b', label:'4B — Education', status:STATUS.NOTSTARTED, desc:'Body floor vs cell-defined? Private/market role? Civics/constitution curriculum required?',
+        subitems:[
+          { label:'Body floor vs cell-defined', status:STATUS.NOTSTARTED },
+          { label:'Private/market role', status:STATUS.NOTSTARTED },
+          { label:'Civics/constitution curriculum', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'4c', label:'4C — Urban Density', status:STATUS.NOTSTARTED, desc:'Constitutional density ceiling per cell? Rural incentive structures? Parity weighting for rural production?',
+        subitems:[
+          { label:'Density ceiling per cell', status:STATUS.NOTSTARTED },
+          { label:'Rural incentive structures', status:STATUS.NOTSTARTED },
+          { label:'Parity weighting for rural production', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'4d', label:'4D — Family Definition', status:STATUS.NOTSTARTED, desc:'Constitutional vs cell-defined? Legal rights of family unit vs individual? Divorce, inheritance, custody jurisdiction?',
+        subitems:[
+          { label:'Constitutional vs cell-defined', status:STATUS.NOTSTARTED },
+          { label:'Family unit vs individual rights', status:STATUS.NOTSTARTED },
+          { label:'Divorce/inheritance/custody jurisdiction', status:STATUS.NOTSTARTED },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l5', label:'Layer 5\nLegitimacy', color:C.LAYER,
+    pos:[8,12,16],
+    description:'AI role, law writing, judicial selection, transparency, accountability. How the system maintains integrity over time.',
+    items:[
+      { id:'5a', label:'5A — AI Governance', status:STATUS.NOTSTARTED, desc:'Who owns/operates AI systems? Capture prevention? Audit mechanism? Conflict with elected body?',
+        subitems:[
+          { label:'Ownership and operation model', status:STATUS.NOTSTARTED },
+          { label:'Capture prevention mechanism', status:STATUS.NOTSTARTED },
+          { label:'Audit mechanism', status:STATUS.NOTSTARTED },
+          { label:'AI vs elected body conflict resolution', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'5b', label:'5B — Law Writing Process', status:STATUS.NOTSTARTED, desc:'Cell law revision cycle? Body law revision process? Direct democracy, delegate-written, AI-drafted?',
+        subitems:[
+          { label:'Cell law revision cycle', status:STATUS.NOTSTARTED },
+          { label:'Body law revision process', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'5c', label:'5C — Judicial Selection', status:STATUS.NOTSTARTED, desc:'Cell-level judges — elected, appointed, merit? Body-level arbiters — same question.',
+        subitems:[
+          { label:'Cell-level judge selection', status:STATUS.NOTSTARTED },
+          { label:'Body-level arbiter selection', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'5d', label:'5D — Transparency Infrastructure', status:STATUS.NOTSTARTED, desc:'Constitutional right to government data? Or cell-defined?',
+        subitems:[]
+      },
+      { id:'5e', label:'5E — Corruption Standard', status:STATUS.NOTSTARTED, desc:'Cell-level corruption handling. Body floor minimum for bribery, judicial capture, election fraud.',
+        subitems:[
+          { label:'Cell-level corruption handling', status:STATUS.NOTSTARTED },
+          { label:'Body floor minimum standard', status:STATUS.NOTSTARTED },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l6', label:'Layer 6\nDefense', color:C.LAYER,
+    pos:[-8,12,16],
+    description:'External threats, internal enforcement, police function, intelligence constraints. The security architecture.',
+    items:[
+      { id:'6a', label:'6A — Cross-Cell Command', status:STATUS.NOTSTARTED, desc:'Who commands when external threat triggers body-level response? Sunset/return to cells post-threat?',
+        subitems:[
+          { label:'Command structure during external threat', status:STATUS.NOTSTARTED },
+          { label:'Sunset / return to cells post-threat', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'6b', label:'6B — Rogue Cell Enforcement', status:STATUS.NOTSTARTED, desc:'If a cell violates body constitution and refuses compliance, what is the enforcement mechanism?',
+        subitems:[
+          { label:'Economic sanctions mechanism', status:STATUS.NOTSTARTED },
+          { label:'Military authorization threshold', status:STATUS.NOTSTARTED },
+          { label:'Isolation / representation loss', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'6c', label:'6C — Police Function', status:STATUS.NOTSTARTED, desc:'Cell-controlled entirely? Constitutional floor for conduct? Who polices the police?',
+        subitems:[
+          { label:'Cell control floor', status:STATUS.NOTSTARTED },
+          { label:'Oversight mechanism', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'6d', label:'6D — Intelligence Constraints', status:STATUS.NOTSTARTED, desc:'Cell surveillance authority? Voluntary intel sharing? Evidentiary standard? Foreign intel authorization?',
+        subitems:[
+          { label:'Cell-level surveillance authority', status:STATUS.NOTSTARTED },
+          { label:'Voluntary intel sharing rules', status:STATUS.NOTSTARTED },
+          { label:'Evidentiary standard for citizen investigation', status:STATUS.NOTSTARTED },
+          { label:'Foreign intelligence authorization', status:STATUS.NOTSTARTED },
+        ]
+      },
+      { id:'6e', label:'6E — Threat Definition', status:STATUS.NOTSTARTED, desc:'What threshold triggers body-level military response? Authorization requirement to prevent abuse?',
+        subitems:[
+          { label:'Threshold for body-level trigger', status:STATUS.NOTSTARTED },
+          { label:'Authorization requirement', status:STATUS.NOTSTARTED },
+        ]
+      },
+    ]
+  },
+];
+
+// ─── PHASE 0: RENDERER + CAMERA ───────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(C.BG);
+scene.fog = new THREE.FogExp2(C.BG, 0.018);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 500);
+camera.position.set(0, 20, 48);
+camera.lookAt(0, 0, 0);
+
+const clock = new THREE.Clock();
+
+// ─── ORBIT CONTROLS (inline minimal impl) ────────────────────────────────────
+const orbit = (() => {
+  let isDragging = false, prevX = 0, prevY = 0;
+  let theta = Math.PI * 0.15, phi = Math.PI * 0.38, radius = 48;
+  const target = new THREE.Vector3(0, 2, 0);
+
+  function update() {
+    camera.position.set(
+      target.x + radius * Math.sin(phi) * Math.sin(theta),
+      target.y + radius * Math.cos(phi),
+      target.z + radius * Math.sin(phi) * Math.cos(theta)
+    );
+    camera.lookAt(target);
+  }
+
+  renderer.domElement.addEventListener('mousedown', e => { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
+  window.addEventListener('mouseup', () => { isDragging = false; });
+  window.addEventListener('mousemove', e => {
+    if (!isDragging || detailOpen) return;
+    const dx = (e.clientX - prevX) * 0.006;
+    const dy = (e.clientY - prevY) * 0.006;
+    theta -= dx;
+    phi = Math.max(0.1, Math.min(Math.PI - 0.1, phi + dy));
+    prevX = e.clientX; prevY = e.clientY;
+    update();
+  });
+  renderer.domElement.addEventListener('wheel', e => {
+    radius = Math.max(10, Math.min(120, radius + e.deltaY * 0.05));
+    update();
+  }, { passive: true });
+
+  update();
+  return { update };
+})();
+
+// ─── PHASE I: LIGHTING ───────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x0a1830, 1.0));
+const keyLight = new THREE.PointLight(0x3366ff, 1.8, 80);
+keyLight.position.set(0, 30, 20);
+scene.add(keyLight);
+const fillLight = new THREE.PointLight(0x001a33, 0.8, 60);
+fillLight.position.set(0, -10, 0);
+scene.add(fillLight);
+
+// ─── PHASE II: GEOMETRY + MATERIAL POOLS ─────────────────────────────────────
+const GEO = {
+  hub:      new THREE.IcosahedronGeometry(2.2, 2),
+  layer:    new THREE.OctahedronGeometry(1.4, 1),
+  item:     new THREE.SphereGeometry(0.45, 10, 8),
+  subitem:  new THREE.SphereGeometry(0.22, 8, 6),
+  ring:     new THREE.TorusGeometry(2.6, 0.06, 8, 48),
+};
+
+function makeMat(color, emissive, opacity=1, wire=false) {
+  return new THREE.MeshStandardMaterial({
+    color, emissive, emissiveIntensity: 0.6,
+    metalness: 0.4, roughness: 0.5,
+    transparent: opacity < 1, opacity,
+    wireframe: wire,
+  });
+}
+
+const MAT = {
+  hub:        makeMat(C.CONST_HUB, C.CONST_HUB),
+  layer:      makeMat(C.LAYER,     C.LAYER, 0.9),
+  resolved:   makeMat(C.RESOLVED,  C.RESOLVED),
+  inprogress: makeMat(C.INPROGRESS,C.INPROGRESS),
+  notstarted: makeMat(C.NOTSTARTED,C.NOTSTARTED, 0.7, true),
+  flagged:    makeMat(C.FLAGGED,   C.FLAGGED),
+  edge:       new THREE.LineBasicMaterial({ color: C.EDGE_MAIN, transparent: true, opacity: 0.3 }),
+  edgeHigh:   new THREE.LineBasicMaterial({ color: C.EDGE_HIGH, transparent: true, opacity: 0.8 }),
+  ring:       new THREE.MeshStandardMaterial({ color: C.LAYER, emissive: C.LAYER, emissiveIntensity: 0.3, transparent: true, opacity: 0.25 }),
+};
+
+function getStatusMat(status) {
+  return MAT[status] || MAT.notstarted;
+}
+
+// ─── BUILD SCENE GRAPH ────────────────────────────────────────────────────────
+const nodeObjects = [];   // { mesh, data, type }
+const edgeObjects  = [];
+const glowTargets  = [];  // { mesh, base, speed, phase }
+
+function makeNode(geo, mat, pos, data, type) {
+  const mesh = new THREE.Mesh(geo, mat.clone());
+  mesh.position.set(...pos);
+  mesh.castShadow = false;
+  scene.add(mesh);
+  nodeObjects.push({ mesh, data, type });
+  return mesh;
+}
+
+function makeEdge(a, b, highlight=false) {
+  const pts = [a.clone(), b.clone()];
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const line = new THREE.Line(geo, highlight ? MAT.edgeHigh.clone() : MAT.edge.clone());
+  scene.add(line);
+  edgeObjects.push(line);
+  return line;
+}
+
+// Build hub (constitutional layer)
+const hub = LAYERS[0];
+const hubMesh = makeNode(GEO.hub, MAT.hub, hub.pos, hub, 'hub');
+glowTargets.push({ mesh: hubMesh, base: 0.6, speed: 0.8, phase: 0 });
+
+// Decorative ring around hub
+const hubRing = new THREE.Mesh(GEO.ring, MAT.ring.clone());
+hubRing.rotation.x = Math.PI / 4;
+scene.add(hubRing);
+
+// Build layer nodes + their items
+for (let li = 1; li < LAYERS.length; li++) {
+  const layer = LAYERS[li];
+  const lMesh = makeNode(GEO.layer, MAT.layer, layer.pos, layer, 'layer');
+  glowTargets.push({ mesh: lMesh, base: 0.35, speed: 0.5 + li * 0.1, phase: li * 0.8 });
+
+  // Edge: hub → layer
+  makeEdge(new THREE.Vector3(...hub.pos), new THREE.Vector3(...layer.pos));
+
+  // Item nodes arranged in a small cluster around the layer node
+  const count = layer.items.length;
+  const lp = new THREE.Vector3(...layer.pos);
+
+  layer.items.forEach((item, ii) => {
+    // Distribute items in a cone around the layer node, pointing away from hub
+    const awayDir = lp.clone().normalize();
+    const t = (ii / Math.max(count - 1, 1)) * Math.PI * 2;
+    const r = 3.2 + (ii % 2) * 0.8;
+    // Perpendicular spread
+    const perp1 = new THREE.Vector3(-awayDir.z, 0, awayDir.x).normalize();
+    const perp2 = new THREE.Vector3().crossVectors(awayDir, perp1).normalize();
+    const offset = perp1.clone().multiplyScalar(Math.cos(t) * r * 0.6)
+                              .add(perp2.clone().multiplyScalar(Math.sin(t) * r * 0.6))
+                              .add(awayDir.clone().multiplyScalar(r));
+    const ip = lp.clone().add(offset);
+
+    const iMesh = makeNode(GEO.item, getStatusMat(item.status), [ip.x, ip.y, ip.z], item, 'item');
+
+    if (item.status === STATUS.INPROGRESS) {
+      glowTargets.push({ mesh: iMesh, base: 0.5, speed: 1.5, phase: ii * 0.5 });
+    }
+
+    // Edge: layer → item
+    makeEdge(lp, ip);
+
+    // Subitems
+    if (item.subitems && item.subitems.length) {
+      item.subitems.forEach((sub, si) => {
+        const st = (si / Math.max(item.subitems.length - 1, 1)) * Math.PI * 2;
+        const sr = 1.4;
+        const so = new THREE.Vector3(Math.cos(st) * sr, Math.sin(st) * 0.4, Math.sin(st) * sr);
+        const sp = ip.clone().add(so);
+        const sMesh = makeNode(GEO.subitem, getStatusMat(sub.status), [sp.x, sp.y, sp.z], { ...sub, parentItem: item }, 'subitem');
+        makeEdge(ip, sp);
+      });
+    }
+  });
+}
+
+console.log(`✓ Phase II: Actors (${nodeObjects.length} nodes, ${edgeObjects.length} edges)`);
+
+// ─── RAYCASTER + INTERACTION ──────────────────────────────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hoveredMesh = null;
+let selectedNode = null;
+let detailOpen = false;
+let mouseDownPos = { x: 0, y: 0 };
+
+const tooltip = document.getElementById('tooltip');
+const detail  = document.getElementById('detail');
+
+function statusBadge(s) {
+  const map = { resolved:'✅ Resolved', inprogress:'🔄 In Progress', notstarted:'⬜ Not Started', flagged:'⚠️ Flagged' };
+  return map[s] || s;
+}
+function statusClass(s) { return s; }
+
+function openDetail(nodeObj) {
+  const d = nodeObj.data;
+  document.getElementById('d-title').textContent = (d.label || '').replace(/\n/g,' ');
+  let html = '';
+
+  if (d.description) html += `<p style="margin-bottom:10px;color:#9bc">${d.description}</p>`;
+
+  if (nodeObj.type === 'hub' || nodeObj.type === 'layer') {
+    // Show items list
+    const items = d.items || [];
+    if (items.length) {
+      html += `<h3>Items (${items.length})</h3>`;
+      items.forEach(item => {
+        html += `<div class="status ${statusClass(item.status)}">
+          ${statusBadge(item.status)} &nbsp; ${item.label}
+        </div>`;
+      });
+    }
+  } else if (nodeObj.type === 'item') {
+    html += `<div class="status ${statusClass(d.status)}" style="margin-bottom:8px">${statusBadge(d.status)}</div>`;
+    if (d.desc) html += `<p style="color:#9bc;margin-bottom:10px">${d.desc}</p>`;
+    if (d.subitems && d.subitems.length) {
+      html += `<h3>Sub-items</h3>`;
+      d.subitems.forEach(sub => {
+        html += `<div class="status ${statusClass(sub.status)}">${statusBadge(sub.status)} &nbsp; ${sub.label}</div>`;
+      });
+    }
+  } else if (nodeObj.type === 'subitem') {
+    html += `<div class="status ${statusClass(d.status)}" style="margin-bottom:8px">${statusBadge(d.status)}</div>`;
+    if (d.parentItem) html += `<p style="color:#678">Parent: ${d.parentItem.label}</p>`;
+  }
+
+  document.getElementById('d-body').innerHTML = html;
+  detail.style.display = 'block';
+  detailOpen = true;
+}
+
+function closeDetail() {
+  detail.style.display = 'none';
+  detailOpen = false;
+  selectedNode = null;
+}
+
+window.closeDetail = closeDetail;
+
+renderer.domElement.addEventListener('mousedown', e => {
+  mouseDownPos = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener('click', e => {
+  // Only fire click if mouse didn't drag
+  const dx = Math.abs(e.clientX - mouseDownPos.x);
+  const dy = Math.abs(e.clientY - mouseDownPos.y);
+  if (dx > 5 || dy > 5) return;
+
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+
+  const meshes = nodeObjects.map(n => n.mesh);
+  const hits = raycaster.intersectObjects(meshes);
+  if (hits.length) {
+    const hit = hits[0].object;
+    const nodeObj = nodeObjects.find(n => n.mesh === hit);
+    if (nodeObj) {
+      selectedNode = nodeObj;
+      openDetail(nodeObj);
+    }
+  }
+});
+
+renderer.domElement.addEventListener('mousemove', e => {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const meshes = nodeObjects.map(n => n.mesh);
+  const hits = raycaster.intersectObjects(meshes);
+
+  if (hits.length) {
+    const hit = hits[0].object;
+    const nodeObj = nodeObjects.find(n => n.mesh === hit);
+    if (nodeObj && nodeObj !== hoveredMesh) {
+      hoveredMesh = nodeObj;
+      renderer.domElement.style.cursor = 'pointer';
+      const label = (nodeObj.data.label || '').replace(/\n/g,' ');
+      tooltip.textContent = label;
+      tooltip.style.display = 'block';
+    }
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top  = (e.clientY - 10) + 'px';
+  } else {
+    hoveredMesh = null;
+    renderer.domElement.style.cursor = 'default';
+    tooltip.style.display = 'none';
+  }
+});
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Escape') closeDetail();
+});
+
+// ─── PHASE III: GLOW UPDATE ───────────────────────────────────────────────────
+function updateGlow(t) {
+  for (const g of glowTargets) {
+    const pulse = g.base + Math.sin(t * g.speed + g.phase) * 0.3;
+    g.mesh.material.emissiveIntensity = Math.max(0.1, pulse);
+  }
+  // Hub ring rotation
+  hubRing.rotation.z += 0.003;
+  hubRing.rotation.x += 0.001;
+}
+
+// ─── HUD ──────────────────────────────────────────────────────────────────────
+const hudFps  = document.getElementById('fps');
+const hudNodes = document.getElementById('nodecount');
+const hudState = document.getElementById('state');
+let fpsSmooth = 60;
+
+function updateHUD(dt) {
+  fpsSmooth = fpsSmooth * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05;
+  hudFps.textContent = Math.round(fpsSmooth);
+  hudNodes.textContent = nodeObjects.length;
+  hudState.textContent = detailOpen ? 'DETAIL' : 'EXPLORE';
+}
+
+// ─── ANIMATE LOOP ─────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t  = clock.elapsedTime;
+
+  // Slow auto-rotation when not dragging
+  if (!detailOpen) {
+    hubMesh.rotation.y += dt * 0.25;
+    hubMesh.rotation.x += dt * 0.08;
+  }
+
+  // Hover scale pulse
+  nodeObjects.forEach(n => {
+    const isHovered   = n === hoveredMesh;
+    const isSelected  = n === selectedNode;
+    const targetScale = isSelected ? 1.35 : isHovered ? 1.18 : 1.0;
+    n.mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+  });
+
+  updateGlow(t);
+  updateHUD(dt);
+  renderer.render(scene, camera);
+}
+
+// ─── RESIZE ───────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+try {
+  console.log('✓ Phase 0: Renderer');
+  console.log('✓ Phase I: World anchor + lighting');
+  console.log('✓ Phase 1.5: Input (orbit + raycaster)');
+  console.log(`✓ Phase II: ${nodeObjects.length} nodes, ${edgeObjects.length} edges`);
+  console.log('✓ Phase III: Glow system');
+  console.log('✓ Phase IV: Animate loop starting');
+  animate();
+} catch(err) {
+  document.body.innerHTML = `<div style="color:red;padding:40px;font-family:monospace">
+    <h2>Init Error</h2><pre>${err.message}\n${err.stack}</pre></div>`;
+}
+</script>
+</body></html>

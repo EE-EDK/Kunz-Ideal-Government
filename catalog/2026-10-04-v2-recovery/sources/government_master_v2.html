@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ideal Government — Master Design Document v2</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+  IDEAL GOVERNMENT DESIGN — MASTER FILE v2.0
+  Single-file monolith: HTML + CSS + JS. No build step. No frameworks.
+  Source of truth precedence: this DATA object > GOVERNMENT_PROJECT_BRIEF.md v1.0
+  State as of: 2026-10-04
+    - Brief v1.0 (2026-06-02) [VERIFIED]
+    - Session 2026-06-28: 1A structure + glossary RESOLVED [VERIFIED via transcript]
+    - Owner decisions logged 2026-09-13 applied 2026-10-04 [RECALLED — project memory log,
+      owner-stated; verify against session transcripts]: 1A-sub resolved, c26–c30 added,
+      1C absorbs 6B, body-level arbiter selection moved 5C → 1A, AI-role principle
+  ─────────────────────────────────────────────────────────────────────────
+  PERFORMANCE BUDGET (3D tab, non-negotiable):
+    Target FPS ...... 30 minimum (60 nominal desktop)
+    Draw calls ...... < 150 (nodes individual, ALL edges merged: 1 draw call)
+    Lights .......... 3 max (ambient + key + fill)
+    Allocations ..... ZERO in animate loop (all vectors cached module-scope)
+    Culling ......... squared distances only, no Math.sqrt in hot paths
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<style>
+/* ═══ THEME — kunzhub day-mode registry [VERIFIED from hub.css] ═════════
+   Engineering journal × mission-control terminal, DAY MODE. Warm cream
+   paper, ivory cards, deep ink, copper accents. Tokens carry the hub's
+   own names/values so this matches the live site 1:1.
+   Fonts assume the hub's webfonts are unavailable offline → graceful
+   serif/sans/mono fallbacks that preserve the same roles. */
+:root {
+  /* Surfaces — warm paper */
+  --bg:        #EFE6D0;   /* --hub-obsidian   primary bg, warm cream */
+  --bg-deep:   #F4ECD4;   /* --hub-obsidian-3 sunken/inset paper */
+  --panel:     #FBF6E8;   /* --hub-obsidian-2 elevated ivory card */
+  --panel-hi:  #FBF6E8;
+  /* Type — deep ink */
+  --ink:       #1A1410;   /* --hub-vellum */
+  --ink-dim:   #3D2F22;   /* --hub-vellum-dim */
+  --ink-faint: #786650;   /* --hub-ink-dim */
+  --ink-black: #0E0905;   /* --hub-ink */
+  /* Accents */
+  --leather:   #8B7758;   /* warm tan — rules, secondary */
+  --accent:    #B85A2E;   /* --hub-copper   punctuation accent */
+  --accent-hot:#D67340;   /* --hub-copper-hot hover/focus */
+  /* Status — reuse doc-class palette where sensible */
+  --green:     #4a7048;   /* --c-tools  resolved */
+  --amber:     #B85A2E;   /* copper     in-progress (warm, on-brand) */
+  --gray:      #A99B84;   /* muted tan  not-started */
+  --orange:    #D17A3A;   /* --c-hardware flagged */
+  --blue:      #2a5a8f;   /* --c-data */
+  /* Hairlines */
+  --rule:        rgba(26, 20, 16, 0.10);
+  --rule-strong: rgba(26, 20, 16, 0.22);
+  --divider:     rgba(26, 20, 16, 0.18);
+  /* Type roles */
+  --display: 'IM Fell English', 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --body:    'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono:    'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  --radius: 3px;
+  --sidebar-w: 272px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; }
+body {
+  background:var(--bg); color:var(--ink);
+  font-family:var(--body); font-size:14.5px; line-height:1.55;
+  overflow:hidden;
+  font-feature-settings:'ss01' on, 'cv11' on;
+  -webkit-font-smoothing:antialiased;
+  /* honeycomb paper texture — ink-faint hexes on warm cream (from hub.css) */
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 102' width='60' height='102'><g fill='none' stroke='%231a1410' stroke-opacity='0.055' stroke-width='2'><path d='M 30 0 L 60 17 L 60 51 L 30 68 L 0 51 L 0 17 Z'/><path d='M 60 51 L 90 68 L 90 102 L 60 119 L 30 102 L 30 68 Z'/></g></svg>");
+  background-size:60px 102px;
+}
+::selection { background:var(--accent); color:var(--panel); }
+
+/* ── LAYOUT ─────────────────────────────────────────────────────────── */
+#app { display:flex; height:100vh; }
+
+#sidebar {
+  width:var(--sidebar-w); min-width:var(--sidebar-w);
+  background:var(--bg-deep);
+  border-right:4px solid var(--divider);
+  display:flex; flex-direction:column;
+  overflow-y:auto;
+  scrollbar-width:thin; scrollbar-color:var(--rule-strong) transparent;
+}
+#brand { padding:18px 18px 16px; border-bottom:4px solid var(--divider); }
+#brand .hostline {
+  font-family:var(--mono); font-size:9.5px; color:var(--ink-faint);
+  letter-spacing:0.14em; text-transform:uppercase;
+  margin-bottom:12px; word-break:break-all;
+}
+#brand .hostline::before { content:'❯ '; color:var(--accent); }
+#brand h1 {
+  font-family:var(--display); font-size:38px; font-weight:400;
+  color:var(--ink); letter-spacing:0.04em; line-height:0.92;
+}
+#brand h1 .cursor { color:var(--accent); animation:blink 1.4s steps(1) infinite; }
+@keyframes blink { 50% { opacity:0; } }
+#brand .stamp {
+  display:inline-flex; align-items:center; gap:6px; margin-top:12px;
+  font-family:var(--mono); font-size:9px; letter-spacing:0.18em; text-transform:uppercase;
+  color:var(--green); border:1.5px solid var(--rule-strong);
+  padding:3px 10px; border-radius:999px; font-weight:500;
+}
+#brand .stamp::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--green); }
+#brand .vol {
+  font-family:var(--display); font-style:italic;
+  font-size:13px; color:var(--leather); margin-top:12px; line-height:1.5;
+}
+#brand .vol .suffix { color:var(--accent-hot); font-style:normal; font-family:var(--mono); font-size:10px; }
+#brand .statline {
+  font-family:var(--mono); font-size:9.5px; color:var(--ink-faint);
+  margin-top:10px; letter-spacing:0.04em;
+}
+#brand .statline b { color:var(--ink-dim); font-weight:500; }
+
+#nav { flex:1; padding:8px 0; }
+.nav-item {
+  display:flex; align-items:center; gap:9px;
+  min-height:44px; padding:7px 16px;
+  cursor:pointer; border:none; width:100%; text-align:left;
+  background:none; color:var(--ink-dim);
+  font-family:var(--mono); font-size:11.5px; letter-spacing:0.03em;
+  border-left:3px solid transparent;
+  transition:background 0.12s, color 0.12s, border-color 0.12s;
+}
+.nav-item:hover { background:var(--panel); color:var(--ink); }
+.nav-item.active {
+  background:var(--panel); color:var(--ink);
+  border-left-color:var(--accent);
+}
+.nav-item.active .nav-no { color:var(--accent); }
+.nav-item .nav-no { font-size:9.5px; color:var(--ink-faint); min-width:40px; letter-spacing:0.02em; }
+.nav-item .dot { width:8px; height:8px; flex:none; transform:rotate(45deg); box-shadow:0 0 0 1px rgba(26,20,16,0.18) inset; }
+.nav-item .nav-label { flex:1; }
+.nav-item .nav-count { font-family:var(--mono); font-size:10px; color:var(--ink-faint); font-variant-numeric:tabular-nums; }
+.nav-sep {
+  margin:12px 16px 5px; font-family:var(--mono); font-size:8.5px;
+  color:var(--ink-faint); letter-spacing:0.24em; text-transform:uppercase;
+}
+.nav-sep::before { content:'── '; color:var(--rule-strong); }
+#session-stamp {
+  padding:12px 16px; border-top:4px solid var(--divider);
+  font-family:var(--mono); font-size:9px; color:var(--ink-faint); line-height:1.9; letter-spacing:0.03em;
+}
+#session-stamp .k {
+  border:1px solid var(--rule); border-bottom-width:2px; border-radius:3px;
+  padding:1px 5px; color:var(--ink-dim); font-size:9px; background:var(--panel);
+}
+
+#main { flex:1; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--rule-strong) transparent; position:relative; }
+.section { display:none; padding:34px 48px 96px; max-width:1120px; }
+.section.active { display:block; }
+#sec-web { padding:0; max-width:none; height:100%; }
+#sec-web.active { display:block; }
+
+/* ── TYPOGRAPHY ─────────────────────────────────────────────────────── */
+.eyebrow {
+  font-family:var(--mono); font-size:10px; letter-spacing:0.2em; text-transform:uppercase;
+  color:var(--accent); margin-bottom:8px;
+}
+.eyebrow::before { content:'№ '; color:var(--ink-faint); }
+h2.sec-title {
+  font-family:var(--display); font-weight:400; font-size:34px;
+  color:var(--ink); letter-spacing:-0.005em; margin-bottom:6px; line-height:1.1;
+}
+.sec-lede { color:var(--ink-dim); font-size:13.5px; max-width:74ch; margin-bottom:26px; }
+h3.block-title {
+  font-family:var(--mono); font-weight:600; font-size:12px;
+  letter-spacing:0.14em; text-transform:uppercase;
+  color:var(--ink-black); margin:34px 0 14px;
+  padding-bottom:8px; border-bottom:1px solid var(--leather);
+  display:inline-block; padding-right:14px;
+}
+h3.block-title::before { content:'/ '; color:var(--accent); }
+
+/* ── STATUS ─────────────────────────────────────────────────────────── */
+.badge {
+  display:inline-flex; align-items:center; gap:6px;
+  font-family:var(--mono); font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase;
+  padding:2px 9px; border-radius:999px; white-space:nowrap; font-weight:500;
+}
+.badge::before { content:''; width:6px; height:6px; transform:rotate(45deg); box-shadow:0 0 0 1px rgba(26,20,16,0.18) inset; }
+.b-resolved   { color:var(--green);  border:1px solid color-mix(in srgb, var(--green) 45%, transparent); }
+.b-resolved::before { background:var(--green); }
+.b-inprogress { color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.b-inprogress::before { background:var(--accent); animation:pulse 1.8s ease-in-out infinite; }
+.b-notstarted { color:var(--ink-faint); border:1px solid var(--rule); }
+.b-notstarted::before { background:var(--gray); }
+.b-flagged    { color:var(--orange); border:1px solid color-mix(in srgb, var(--orange) 45%, transparent); }
+.b-flagged::before { background:var(--orange); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+.conf {
+  font-family:var(--mono); font-size:9px; letter-spacing:0.08em;
+  color:var(--ink-faint); border:1px dashed var(--rule-strong);
+  padding:1px 6px; border-radius:2px; vertical-align:middle;
+}
+
+/* ── CARDS / ITEMS (specimen entries) ───────────────────────────────── */
+.card {
+  position:relative;
+  background:linear-gradient(180deg, rgba(255,250,232,0.6), rgba(80,60,40,0.03)), var(--panel);
+  border:1px solid var(--rule); border-radius:var(--radius);
+  margin-bottom:10px; overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,248,230,0.6) inset, 0 2px 8px rgba(80,60,40,0.10);
+  transition:border-color 0.2s, box-shadow 0.2s;
+}
+.card::before { /* category stripe */
+  content:''; position:absolute; top:0; left:0; right:0; height:3px;
+  background:var(--accent); opacity:0.7;
+}
+.card:hover { border-color:var(--leather); box-shadow:0 1px 0 rgba(255,248,230,0.7) inset, 0 10px 28px rgba(80,60,40,0.18); }
+.card.open { box-shadow:0 1px 0 rgba(255,248,230,0.7) inset, 0 6px 20px rgba(80,60,40,0.16); }
+.card-head {
+  display:flex; align-items:center; gap:12px;
+  min-height:48px; padding:12px 16px 10px; cursor:pointer;
+  background:none; border:none; width:100%; text-align:left;
+  color:var(--ink); font-family:var(--body); font-size:14px;
+}
+.card-head .cid {
+  font-family:var(--mono); font-size:12px; font-weight:500; color:var(--ink-dim);
+  min-width:56px; font-variant-numeric:tabular-nums; transition:color 0.2s;
+}
+.card:hover .card-head .cid { color:var(--accent); }
+.card-head .cid::before { content:'№ '; color:var(--ink-faint); }
+.card-head .clabel { flex:1; font-family:var(--display); font-size:17px; letter-spacing:-0.005em; }
+.card-head .chev { font-family:var(--mono); color:var(--ink-faint); font-size:11px; transition:transform 0.15s; }
+.card.open .chev { transform:rotate(90deg); }
+.card-body {
+  display:none; padding:6px 18px 18px 74px;
+  color:var(--ink-dim); font-size:13px;
+  border-top:1px dashed var(--rule);
+}
+.card.open .card-body { display:block; }
+.card-body .desc { padding-top:10px; }
+.subitem {
+  display:flex; align-items:center; gap:10px;
+  padding:7px 0; border-bottom:1px dotted var(--rule);
+  font-size:12.5px;
+}
+.subitem:last-child { border-bottom:none; }
+.subitem .slabel { flex:1; color:var(--ink-dim); }
+
+/* ── AXIOMS ─────────────────────────────────────────────────────────── */
+.axiom {
+  border:1px solid var(--rule); border-radius:var(--radius);
+  background:var(--panel); padding:14px 18px; margin-bottom:10px;
+  display:flex; gap:18px; position:relative; overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,248,230,0.6) inset, 0 2px 6px rgba(80,60,40,0.08);
+}
+.axiom::before { content:''; position:absolute; top:0; left:0; bottom:0; width:3px; background:var(--leather); opacity:0.7; }
+.axiom h4 {
+  font-family:var(--mono); font-weight:600; font-size:10.5px;
+  letter-spacing:0.12em; text-transform:uppercase;
+  color:var(--accent); min-width:180px; padding-top:2px;
+}
+.axiom p { color:var(--ink-dim); font-size:13px; flex:1; }
+
+/* ── DASHBOARD ──────────────────────────────────────────────────────── */
+.stat-row { display:flex; gap:0; flex-wrap:wrap; margin-bottom:30px; border:1px solid var(--rule); border-radius:var(--radius); overflow:hidden; box-shadow:0 2px 8px rgba(80,60,40,0.10); }
+.stat {
+  background:var(--panel); border:none; border-right:1px solid var(--rule);
+  padding:16px 24px; min-width:150px; flex:1;
+}
+.stat:last-child { border-right:none; }
+.stat .n { font-family:var(--display); font-weight:400; font-size:38px; line-height:1.0; font-variant-numeric:tabular-nums; }
+.stat .l { font-family:var(--mono); font-size:9px; letter-spacing:0.16em; color:var(--ink-faint); text-transform:uppercase; margin-top:6px; }
+.stat.s-green .n { color:var(--green); }
+.stat.s-amber .n { color:var(--accent); }
+.stat.s-gray  .n { color:var(--ink-dim); }
+.stat.s-gold  .n { color:var(--accent-hot); }
+
+.layer-bar { margin-bottom:16px; }
+.layer-bar .lb-head {
+  display:flex; justify-content:space-between; align-items:baseline;
+  font-family:var(--mono); font-size:11px; margin-bottom:5px;
+}
+.layer-bar .lb-name { color:var(--ink); cursor:pointer; letter-spacing:0.04em; }
+.layer-bar .lb-name:hover { color:var(--accent); }
+.layer-bar .lb-name::before { content:'▸ '; color:var(--ink-faint); }
+.layer-bar .lb-frac { color:var(--ink-faint); font-size:10px; font-variant-numeric:tabular-nums; }
+.layer-bar .track {
+  height:8px; background:var(--bg-deep); border:1px solid var(--rule);
+  border-radius:999px; overflow:hidden; display:flex;
+}
+.layer-bar .fill-g { background:var(--green); height:100%; }
+.layer-bar .fill-a { background:var(--accent); height:100%; }
+
+.ptable { width:100%; border-collapse:collapse; font-size:12px; }
+.ptable th {
+  font-family:var(--mono); font-size:9px; letter-spacing:0.16em;
+  text-transform:uppercase; color:var(--ink-faint); text-align:left;
+  padding:8px 12px; border-bottom:1px solid var(--rule-strong);
+}
+.ptable td { padding:9px 12px; border-bottom:1px solid var(--rule); color:var(--ink-dim); vertical-align:top; }
+.ptable td:first-child { font-family:var(--mono); color:var(--accent); font-variant-numeric:tabular-nums; }
+.ptable td:first-child::before { content:'№ '; color:var(--ink-faint); }
+.ptable tr.done td { opacity:0.5; text-decoration:line-through; }
+.ptable tr.done td .badge { text-decoration:none; }
+
+.notice {
+  border:1px solid var(--accent); background:var(--panel);
+  border-radius:var(--radius); padding:14px 18px; margin-bottom:26px;
+  font-size:12.5px; color:var(--ink-dim);
+  box-shadow:0 1px 0 rgba(255,248,230,0.6) inset, 0 2px 6px rgba(80,60,40,0.08);
+}
+.notice b { color:var(--accent); font-weight:600; }
+.notice::before { content:'⚠ '; color:var(--accent); }
+
+/* ── RESOLUTION LOG ─────────────────────────────────────────────────── */
+.reslog {
+  background:var(--panel); border:1px solid var(--rule);
+  border-left:3px solid var(--green); border-radius:var(--radius);
+  font-family:var(--mono); font-size:11px; line-height:1.8;
+  padding:16px 20px; margin-bottom:18px; color:var(--ink-dim);
+  white-space:pre-wrap; overflow-x:auto;
+  box-shadow:0 1px 0 rgba(255,248,230,0.6) inset, 0 2px 6px rgba(80,60,40,0.08);
+}
+.reslog .rl-title { color:var(--green); font-size:12px; font-weight:600; letter-spacing:0.06em; }
+.reslog .rl-date { color:var(--ink-faint); font-size:9.5px; }
+
+/* ── RULES ──────────────────────────────────────────────────────────── */
+.rule-list { counter-reset:rule; list-style:none; }
+.rule-list li {
+  counter-increment:rule; position:relative;
+  padding:10px 0 10px 52px; border-bottom:1px dotted var(--rule);
+  color:var(--ink-dim); font-size:13px;
+}
+.rule-list li::before {
+  content:'№ ' counter(rule, decimal-leading-zero);
+  position:absolute; left:0; top:11px;
+  font-family:var(--mono); font-size:10px; color:var(--accent);
+}
+.rule-list li b { color:var(--ink); font-weight:600; }
+
+/* ── COLOPHON ───────────────────────────────────────────────────────── */
+#colophon {
+  position:fixed; bottom:0; left:var(--sidebar-w); right:0;
+  background:var(--bg-deep); border-top:4px solid var(--divider);
+  padding:8px 24px; z-index:50;
+  font-family:var(--body); font-size:11px; color:var(--ink-faint); letter-spacing:0.02em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center;
+}
+#colophon em { font-family:var(--display); font-style:italic; color:var(--leather); }
+#colophon .k {
+  font-family:var(--mono); border:1px solid var(--rule); border-bottom-width:2px;
+  border-radius:3px; padding:1px 5px; color:var(--ink-dim); background:var(--panel); font-size:10px;
+}
+
+/* ── 3D WEB TAB ─────────────────────────────────────────────────────── */
+#web-wrap { position:relative; width:100%; height:100%; background:var(--bg-deep); }
+#web-canvas-host { position:absolute; inset:0; }
+#web-hud {
+  position:absolute; top:14px; left:14px;
+  color:var(--ink-dim); background:rgba(251,246,232,0.9);
+  padding:10px 14px; border-radius:var(--radius);
+  font-family:var(--mono); font-size:10.5px; z-index:20; pointer-events:none;
+  border:1px solid var(--rule); line-height:1.9;
+  box-shadow:0 2px 8px rgba(80,60,40,0.14);
+}
+#web-hud b { color:var(--accent); font-weight:500; }
+#web-legend {
+  position:absolute; top:14px; right:14px;
+  color:var(--ink-dim); background:rgba(251,246,232,0.9);
+  padding:10px 14px; border-radius:var(--radius);
+  font-family:var(--mono); font-size:10px; z-index:20; pointer-events:none;
+  border:1px solid var(--rule); line-height:2;
+  box-shadow:0 2px 8px rgba(80,60,40,0.14);
+}
+#web-legend span { display:inline-block; width:8px; height:8px; margin-right:6px; vertical-align:middle; transform:rotate(45deg); }
+#web-controls {
+  position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+  color:var(--ink-faint); background:rgba(251,246,232,0.88);
+  padding:6px 16px; border-radius:var(--radius);
+  font-family:var(--mono); font-size:10px; z-index:20; pointer-events:none;
+  border:1px solid var(--rule); white-space:nowrap;
+}
+#web-detail {
+  position:absolute; top:50%; right:16px; transform:translateY(-50%);
+  width:330px; max-height:72%; overflow-y:auto;
+  background:var(--panel); color:var(--ink);
+  padding:18px; border-radius:var(--radius);
+  font-size:12px; z-index:30; line-height:1.7;
+  border:1px solid var(--rule-strong); display:none;
+  box-shadow:0 14px 36px rgba(80,60,40,0.28);
+  scrollbar-width:thin;
+}
+#web-detail h2 { font-family:var(--display); color:var(--ink); font-size:18px; font-weight:400; margin-bottom:8px; border-bottom:1px solid var(--leather); padding-bottom:6px; padding-right:22px; }
+#web-detail .wd-status { font-family:var(--mono); font-size:11px; margin-bottom:6px; }
+#web-close {
+  position:absolute; top:6px; right:8px;
+  color:var(--accent); cursor:pointer; font-size:15px;
+  background:none; border:none; min-width:32px; min-height:32px;
+}
+#web-close:hover { color:var(--ink); }
+#web-tooltip {
+  position:absolute; pointer-events:none;
+  background:var(--panel); color:var(--accent);
+  padding:5px 10px; border-radius:var(--radius); font-family:var(--mono); font-size:10.5px;
+  border:1px solid var(--rule-strong); display:none; z-index:25; white-space:nowrap;
+  box-shadow:0 4px 12px rgba(80,60,40,0.2);
+}
+
+/* ── INBOX (submit text to the hub folder) ──────────────────────────── */
+.inbox { max-width:760px; }
+.inbox label { display:block; margin:16px 0 6px; font-family:var(--mono); font-size:10.5px; letter-spacing:0.1em; text-transform:uppercase; color:var(--ink-faint); }
+.inbox input, .inbox select, .inbox textarea {
+  width:100%; min-height:44px; padding:10px 12px; background:var(--panel);
+  border:1px solid var(--rule-strong); border-radius:var(--radius);
+  color:var(--ink); font-family:var(--body); font-size:14px;
+}
+.inbox textarea { min-height:260px; resize:vertical; line-height:1.55; }
+.inbox input:focus, .inbox select:focus, .inbox textarea:focus { outline:2px solid var(--accent-hot); outline-offset:1px; }
+.ib-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.ib-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:16px; }
+.ib-btn {
+  min-height:44px; padding:0 20px; background:var(--accent); color:var(--panel);
+  border:1px solid var(--accent); border-radius:var(--radius); cursor:pointer;
+  font-family:var(--mono); font-size:12px; letter-spacing:0.08em; text-transform:uppercase;
+}
+.ib-btn.ghost { background:none; color:var(--ink-dim); border-color:var(--rule-strong); }
+.ib-btn:disabled { opacity:0.5; cursor:default; }
+#ib-count { font-family:var(--mono); font-size:11px; color:var(--ink-faint); }
+#ib-status { margin-top:16px; padding:12px 16px; border-radius:var(--radius); font-size:13px; border:1px solid var(--rule); background:var(--panel); color:var(--ink-dim); display:none; word-break:break-word; }
+#ib-status.ok  { display:block; border-color:var(--green);  border-left-width:3px; }
+#ib-status.err { display:block; border-color:var(--orange); border-left-width:3px; }
+#ib-status.busy { display:block; }
+@media (max-width: 640px) { .ib-row { grid-template-columns:1fr; gap:0; } }
+
+/* ── MOBILE (≤640px covers S24+ at 412dp) ───────────────────────────── */
+#menu-btn { display:none; }
+@media (max-width: 860px) {
+  #app { flex-direction:column; }
+  #sidebar {
+    position:fixed; z-index:200; height:100vh; left:0; top:0;
+    transform:translateX(-100%); transition:transform 0.2s;
+    box-shadow:4px 0 24px rgba(80,60,40,0.3);
+  }
+  #sidebar.open { transform:translateX(0); }
+  #menu-btn {
+    display:flex; align-items:center; justify-content:center;
+    position:fixed; top:12px; left:12px; z-index:210;
+    min-width:44px; min-height:44px;
+    background:var(--panel); border:1px solid var(--rule-strong);
+    color:var(--accent); border-radius:var(--radius); font-size:16px; cursor:pointer;
+    font-family:var(--mono); box-shadow:0 2px 8px rgba(80,60,40,0.18);
+  }
+  .section { padding:70px 18px 96px; }
+  #colophon { left:0; }
+  #web-hud { top:64px; }
+  #web-detail { width:calc(100% - 32px); right:16px; }
+  .axiom { flex-direction:column; gap:6px; }
+  .axiom h4 { min-width:0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-inprogress::before, #brand h1 .cursor { animation:none; }
+  * { transition:none !important; }
+}
+</style>
+</head><body>
+<button id="menu-btn" aria-label="Toggle navigation">☰</button>
+<div id="app">
+  <aside id="sidebar">
+    <div id="brand">
+      <div class="hostline">government_master_v2.html · BUILD 2.4</div>
+      <h1>GovWeb<span class="cursor">▌</span></h1>
+      <span class="stamp">OPEN · OWNER</span>
+      <div class="vol">vol. II <span class="suffix">/</span> <em>design registry</em> <span class="suffix">/</span> axioms, layers, resolutions</div>
+      <div class="statline" id="brand-stats">units — ┊ resolved — ┊ layers 6</div>
+    </div>
+    <nav id="nav"></nav>
+    <div id="session-stamp">
+      sources ▸ brief v1.0 [VERIFIED] · session 2026-06-28 [VERIFIED] · log 2026-09-13 [RECALLED]<br>
+      state ▸ layer 1A — arbiter standards + scope limits open<br>
+      <span class="k">↑↓</span> nav · <span class="k">↵</span> open · <span class="k">esc</span> close
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="colophon">govweb · single-file html · <span id="colo-units">—</span> units · maintained by <i>ethan kunz</i> · <span class="k">↑↓</span> nav · <span class="k">↵</span> open · <span class="k">esc</span> close</div>
+<script>
+'use strict';
+/* ═══════════════════════════════════════════════════════════════════════
+   DATA — single source of truth for every view in this file.
+   Update protocol: edit here only; all tabs and the 3D web derive from it.
+   Status strings: 'resolved' | 'inprogress' | 'notstarted' | 'flagged'
+   ═══════════════════════════════════════════════════════════════════════ */
+const DATA = {
+
+meta: {
+  version: '2.1',
+  stateDate: '2026-10-04',
+  sources: [
+    'GOVERNMENT_PROJECT_BRIEF.md v1.0 (2026-06-02) [VERIFIED]',
+    'Session 2026-06-28 — 1A structure + glossary resolutions [VERIFIED via transcript]',
+    'Owner decisions logged 2026-09-13 — 1A-sub, c26–c30, 1C/6B merge, 5C→1A move, AI-role principle [RECALLED — project memory log, owner-stated; verify against session transcripts]',
+  ],
+  position: 'Layer 1A open — 1A-sub resolved (2026-09-13). Active gaps: arbiter qualification standards (now including body-level arbiter selection) and scope limits.',
+  // Inbox tab: where the page POSTs submitted text. The hub service saves each
+  // submission to a folder and does nothing else. Empty until the service is
+  // deployed; the tab then asks for the address and remembers it in this browser.
+  inbox: { endpoint: '' },
+},
+
+axioms: [
+  { name:'Natural rights', text:'Objective natural law exists. Rights are recognized, not granted. Defensible through deism, Christianity, or secular reason equally. Source-agnostic.' },
+  { name:'Soft determinism', text:'Agency is real. Physics constrains but does not fully determine. Consciousness/soul have undetermined properties. Hard determinism rejected.' },
+  { name:'Hierarchy', text:'Dominance hierarchy is a biological species-level fact, not a cultural artifact. Flat structures are unstable. Design must work with hierarchy, not against it.' },
+  { name:'NAP baseline', text:'Non-Aggression Principle is the default behavioral norm. Voluntarism first. Coercion only where structurally necessary.' },
+  { name:'Subsidiarity', text:'Power dispersed is power constrained. Decisions at the lowest competent level. Switzerland/canton model is the closest real-world approximation.' },
+  { name:'Anti-metropolitanism', text:'Urban density pathologizes human behavior at scale. Rural interdependence produces better social outcomes. Design should structurally limit density concentration.' },
+  { name:'Children as protected class', text:'Children hold rights in trust. NAP applies asymmetrically until capacity is established. Extra protection layer is constitutional, not discretionary.' },
+  { name:'AI as legitimacy tool', text:'AI parses law for contradiction, maintains parity numbers, enables data-driven egalitarianism. It is infrastructure, not governance.' },
+],
+
+constitutional: {
+  id:'const', label:'Constitutional Layer', isHub:true, pos:[0,0,0],
+  description:'The immutable core document. Additive-only. 3/4 coordination body + 75% popular supermajority to amend. Never subtractive. Recognizes natural rights. All unlisted powers default to cells. No international authority recognized.',
+  items: [
+    { id:'c1',  label:'Additive-only amendment',       status:'resolved', desc:'3/4 coordination body + 75% popular supermajority to add. Never subtractive.' },
+    { id:'c2',  label:'Natural rights recognized',     status:'resolved', desc:'Rights recognized, not granted. Source-agnostic: deism, Christianity, secular reason.' },
+    { id:'c3',  label:'NAP as default norm',           status:'resolved', desc:'Non-Aggression Principle is the baseline behavioral standard. Voluntarism first.' },
+    { id:'c4',  label:'10th/9th analog',               status:'resolved', desc:'All unlisted powers default explicitly to cells. No implied federal authority.' },
+    { id:'c5',  label:'No international authority',    status:'resolved', desc:'System sovereignty is absolute. International cooperation is transactional, not binding.' },
+    { id:'c6',  label:'Speech — radical, NAP-bounded', status:'resolved', desc:'Maximum freedom of speech. NAP is the only limit. Cells handle nuance.' },
+    { id:'c7',  label:'Religion — NAP-tested',         status:'resolved', desc:'Subsumed under speech. Voluntary practice protected. Governance application that mandates non-voluntary compliance = constitutional void.' },
+    { id:'c8',  label:'Arms — tiered',                 status:'resolved', desc:'Household issue baseline. Personal through Class III constitutional. Cell militia for heavy. WMD equally distributed.' },
+    { id:'c9',  label:'Travel — citizen floor',        status:'resolved', desc:'Search/seizure protections apply everywhere. Cell-licensed nuance (driving, etc.).' },
+    { id:'c10', label:'V+1 criminal standard',         status:'resolved', desc:'Retributive proportionality plus one degree for violent crime. Massive deterrent architecture.' },
+    { id:'c11', label:'Execution — tiered delegation', status:'resolved', desc:'Victim (first right) → volunteer pool (random selection) → automated chamber. Randomized actuation, 3 fast methods, fire cleanup. No permanent executor class.' },
+    { id:'c12', label:'National security body',        status:'resolved', desc:'Transparently chartered. Subsumes FBI/CIA/NSA functions. No domestic surveillance authority. Violations: V+1 applied, publicly streamed.' },
+    { id:'c13', label:'Oversight body',                status:'resolved', desc:'Elected separately. Dual function: internal accountability + diplomatic interface. Hard-scoped by design.' },
+    { id:'c14', label:'Immigration — tiered',          status:'resolved', desc:'Foreign nationals: zero constitutional standing. Tiered entry (tourist/education/business = cell-permitted, short-term). Body floor + cell acceptance. Sharp penalties. No international body authority over borders.' },
+    { id:'c15', label:'Resource contribution system',  status:'resolved', desc:'Value-percentage based. 10-year review cycle. No default income tax.' },
+    { id:'c16', label:'Parity number system',          status:'resolved', desc:'Technocratic, sector-owned, publicly transparent. All businesses require parity number at founding.' },
+    { id:'c17', label:'Progressive wealth equation',   status:'resolved', desc:'Significant wealth permitted. Takeover-scale accumulation structurally prevented via ceiling.' },
+    { id:'c18', label:'Birth accounts',                status:'resolved', desc:'Body floor + cell additive. Funded from cell value percentages. No citizen starts at zero.' },
+    { id:'c19', label:'No mandatory welfare',          status:'resolved', desc:'Voluntary support system + birth accounts replaces mandatory welfare.' },
+    { id:'c20', label:'Early adulthood petition',      status:'resolved', desc:'12+ with 75% judicial panel + mandatory parental inclusion. Rare genius cases can access agency early.' },
+    { id:'c21', label:'Cell absorption rules',         status:'resolved', desc:'Competitive incentive market. 90% dual supermajority (both cells). Accumulation ceiling enforced.' },
+    { id:'c22', label:'Cell disbandment — prohibited', status:'resolved', desc:'Cells cannot be dissolved. Only absorbed with dual supermajority.' },
+    { id:'c23', label:'New cell formation process',    status:'resolved', desc:'Body-wide formal process. Resource allocation review triggered on instantiation.' },
+    { id:'c24', label:'WMD equal distribution',        status:'resolved', desc:'Capability-defined (10,000+ casualties OR 1+ sq mile radius), technology-agnostic. Equal custody across cells. Cross-cell manning. No single-cell monopoly.' },
+    { id:'c25', label:'Inter-cell movement',           status:'resolved', desc:'Citizen-preferenced process. Merit/achievement transfer pathway. Body citizenship portable.' },
+    { id:'c26', label:'Military posture',              status:'resolved', desc:'No standing army, no universal service. Cell militias for local events. Large-scale conflict is pre-committed by cell-to-body agreements with preordained cell specializations. Volunteers first; conscription only at grave trigger points (merit/numbers-based, with perks, fixed rotations, escalating multi-cell override to extend). Body may run an outward-facing intelligence and development service funded by cell contracts. (2026-09-13)' },
+    { id:'c27', label:'Justice detail — cell jurisdiction', status:'resolved', desc:'Bail, jury, and punishment detail are cell jurisdiction. Diverse cell justice systems are necessary, like biological cells. AI may assist jury/peer processes.' },
+    { id:'c28', label:'Emergency tax',                 status:'resolved', desc:'Flat, voted, hard-capped, hard-stopped. Sunset clauses are constitutional. (confirmed 2026-09-13)' },
+    { id:'c29', label:'Project-based funding entities', status:'resolved', desc:'Scoped, funded to estimate, disbanded or absorbed at completion. (confirmed 2026-09-13)' },
+    { id:'c30', label:'Voluntary-service incentives',  status:'resolved', desc:'Tax reduction, promotion weighting. (confirmed 2026-09-13)' },
+  ]
+},
+
+coreArchitecture: [
+  { name:'Cell Model', points:[
+    'Cells = the canton analog. Named (e.g., "Iron-Cell," "FreeFarming-Cell").',
+    'Resource-balanced geography at founding — no cell holds monopoly on high-value natural resources.',
+    'Cells have their own constitutions, below the body constitution.',
+    'Cell-citizens hold dual identity: body-citizen status (portable) + cell-citizen status (cell-specific).',
+    'Cells compete for citizens — birth accounts, resources, quality of governance are differentiators.',
+  ]},
+  { name:'WMD / National Security', points:[
+    'WMD defined by capability metric (10k+ casualties or 1+ sq mile damage), technology-agnostic.',
+    'Equal distribution across cells — mutual assured balance, no cell achieves dominance.',
+    'Cross-cell equal contribution to manning — rotation/contract fills resource gaps, headcount stays proportional.',
+    'National security body: no domestic surveillance, transparently chartered.',
+    'Oversight body: separately elected, dual internal/external function, limited scope by design.',
+    'Violations of national security role: V+1 applied, publicly streamed — no permanent institutional capture possible.',
+  ]},
+  { name:'Wealth / Economic Floor', points:[
+    'Primary check: resource-balanced cell geography at founding.',
+    'Secondary check: body-level progressive contribution equation (scales with value, universal across cells).',
+    'Tertiary check: cell-level anti-monopoly rules for non-resource industries.',
+    'Parity number: all businesses/industries/services assigned dynamic transparent value metric by technocratic sector owners.',
+    'No mandatory welfare. Voluntary system + birth account = floor.',
+    'Struggling cell pathway: competitive absorption offers, 90% dual supermajority still applies, accumulation ceiling prevents dominant-cell rollup.',
+  ]},
+  { name:'Citizenship', points:[
+    'Body-level floor: universal minimum requirements, non-negotiable everywhere.',
+    'Cell-level acceptance: after body floor cleared, applicant selects and must be accepted by a specific cell.',
+    'Cell defines its own additional requirements above the body floor.',
+    'Entry vector problem solved: lenient cell can only grant cell-citizenship; body-citizenship requires clearing hard floor.',
+  ]},
+  { name:'Coordination Body (framework — detail pending 2D)', points:[
+    'Hybrid: rotating cell delegates + equal technocratic sector representation.',
+    'Population-adaptive scaling.',
+    'New cells or absorptions trigger rebalancing of representation numbers.',
+  ]},
+],
+
+layers: [
+  {
+    id:'l1', label:'Layer 1 — Foundation', short:'Foundation', pos:[-18,6,0],
+    description:'Rights arbitration, NAP enforcement, hierarchy constraints. The enforcement substrate beneath the constitutional text.',
+    items:[
+      { id:'1a', label:'1A — Rights Arbitration Body', status:'inprogress',
+        desc:'Structure and glossary RESOLVED 2026-06-28. Option D augmented: both parties submit structured argument statements with judiciary-committee-scoped RAG factual records → AI parses statements + constitutional text → ruling recommendation → either party may reject → rotating panel, final, constitutional text only, no precedent accumulation. Glossary: immutable constitutional core. 1A-sub RESOLVED 2026-09-13 (hybrid of Options C and D — see Resolution Log). OPEN: arbiter qualification standards (now including body-level arbiter selection, moved from 5C), scope limits.',
+        subitems:[
+          { label:'Structure selected — Option D augmented (statement + RAG + AI + panel)', status:'resolved' },
+          { label:'Glossary — immutable constitutional core, annotation-only addenda', status:'resolved' },
+          { label:'1A-sub: Judiciary committee composition + selection + capture prevention — hybrid C+D (AI rubric by default; contest to sortition-drawn committee)', status:'resolved' },
+          { label:'Qualification standards + selection for rotating panel arbiters (incl. body-level arbiter selection, moved from 5C)', status:'notstarted' },
+          { label:'Scope limits chartered (1A disputes vs. cell courts)', status:'notstarted' },
+        ]
+      },
+      { id:'1b', label:'1B — NAP Edge Cases', status:'notstarted',
+        desc:'Fraud, cross-cell environmental damage, psychological coercion, negligence. Each needs a constitutional answer or a defined arbitration pathway.',
+        subitems:[
+          { label:'Fraud definition (takes without consent, no physical force — NAP violation?)', status:'notstarted' },
+          { label:'Cross-cell environmental damage (force against whom?)', status:'notstarted' },
+          { label:'Psychological coercion (qualifies as initiation?)', status:'notstarted' },
+          { label:'Negligence causing harm (unintentional — still NAP violation?)', status:'notstarted' },
+        ]
+      },
+      { id:'1c', label:'1C — Enforcement Hierarchy (absorbs 6B)', status:'notstarted',
+        desc:'Who enforces body-level constitutional violations if a cell refuses? Coordination body has no enforcement arm specified. Absorbed 6B (rogue cell enforcement) on 2026-09-13; its three sub-items are carried here.',
+        subitems:[
+          { label:'Mechanism against rogue cells', status:'notstarted' },
+          { label:'Enforcement arm definition', status:'notstarted' },
+          { label:'Economic sanctions mechanism (carried from 6B)', status:'notstarted' },
+          { label:'Military authorization threshold (carried from 6B)', status:'notstarted' },
+          { label:'Isolation / representation loss (carried from 6B)', status:'notstarted' },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l2', label:'Layer 2 — Structure', short:'Structure', pos:[-8,12,-16],
+    description:'Cell model specifics, coordination body detail, minimum central functions. The skeletal architecture of the system.',
+    items:[
+      { id:'2a', label:'2A — Minimum Central Functions', status:'notstarted',
+        desc:'Enumerate what must exist at body level vs optional. Currency, standards body, courts, treaty functions.', subitems:[] },
+      { id:'2b', label:'2B — Cell Internal Governance Floor', status:'notstarted',
+        desc:'Constitutional minimum for cell governance? Must be capable of producing a delegate. Can a cell be internally monarchic?', subitems:[] },
+      { id:'2c', label:'2C — Cell Size / Subdivision Trigger', status:'notstarted',
+        desc:'Population growth is uneven. When does a cell become too large? Subdivision trigger needed.', subitems:[] },
+      { id:'2d', label:'2D — Coordination Body Detail', status:'notstarted',
+        desc:'Delegate count, technocratic sectors, quorum, voting thresholds, term lengths, emergency sessions. Also owns: exact glossary amendment threshold (deferred from 1A).',
+        subitems:[
+          { label:'Delegate count (equal or pop-weighted)', status:'notstarted' },
+          { label:'Technocratic sector count/definition', status:'notstarted' },
+          { label:'Quorum requirements', status:'notstarted' },
+          { label:'Voting thresholds by decision type', status:'notstarted' },
+          { label:'Term lengths', status:'notstarted' },
+          { label:'Emergency session trigger', status:'notstarted' },
+          { label:'Glossary amendment threshold (deferred from 1A — must exceed 3/4 + 75%)', status:'notstarted' },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l3', label:'Layer 3 — Economic', short:'Economic', pos:[8,12,-16],
+    description:'Capital, property, currency, technocratic federations. The economic substrate and its rules.',
+    items:[
+      { id:'3a', label:'3A — Currency Model', status:'notstarted',
+        desc:'Single body currency, cell currencies, or open competition? Monetary authority? Commodity/fiat/crypto-style?', subitems:[] },
+      { id:'3b', label:'3B — Property Rights', status:'notstarted',
+        desc:'Land ownership theory, intellectual property, commons/cross-cell resources, abandoned property reversion.',
+        subitems:[
+          { label:'Land ownership theory', status:'notstarted' },
+          { label:'Intellectual property duration', status:'notstarted' },
+          { label:'Commons / cross-cell resources', status:'notstarted' },
+          { label:'Abandoned property reversion', status:'notstarted' },
+        ]
+      },
+      { id:'3c', label:'3C — Cross-Cell Contracts', status:'notstarted',
+        desc:'Which cell\'s law governs cross-cell contracts? Who enforces? No interstate equivalent defined.', subitems:[] },
+      { id:'3d', label:'3D — Technocratic Federations', status:'notstarted',
+        desc:'What sectors exist at body level? Permanent or dynamic? Regulatory vs advisory authority? Cell economy interaction.',
+        subitems:[
+          { label:'Sector list defined', status:'notstarted' },
+          { label:'Permanent vs dynamic sectors', status:'notstarted' },
+          { label:'Regulatory vs advisory authority', status:'notstarted' },
+          { label:'Cell economy interaction model', status:'notstarted' },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l4', label:'Layer 4 — Social', short:'Social', pos:[18,6,0],
+    description:'Children, urban policy, family, cultural substrate. The human layer of the system.',
+    items:[
+      { id:'4a', label:'4A — Child Protection', status:'notstarted',
+        desc:'V+1 multiplier for crimes against children? Standing when parents are perpetrators? Body vs cell jurisdiction?',
+        subitems:[
+          { label:'V+1 severity multiplier for children', status:'notstarted' },
+          { label:'Standing when parents are perpetrators', status:'notstarted' },
+          { label:'Body vs cell jurisdiction', status:'notstarted' },
+        ]
+      },
+      { id:'4b', label:'4B — Education', status:'notstarted',
+        desc:'Body floor vs cell-defined? Private/market role? Civics/constitution curriculum required?',
+        subitems:[
+          { label:'Body floor vs cell-defined', status:'notstarted' },
+          { label:'Private/market role', status:'notstarted' },
+          { label:'Civics/constitution curriculum', status:'notstarted' },
+        ]
+      },
+      { id:'4c', label:'4C — Urban Density', status:'notstarted',
+        desc:'Constitutional density ceiling per cell? Rural incentive structures? Parity weighting for rural production?',
+        subitems:[
+          { label:'Density ceiling per cell', status:'notstarted' },
+          { label:'Rural incentive structures', status:'notstarted' },
+          { label:'Parity weighting for rural production', status:'notstarted' },
+        ]
+      },
+      { id:'4d', label:'4D — Family Definition', status:'notstarted',
+        desc:'Constitutional vs cell-defined? Legal rights of family unit vs individual? Divorce, inheritance, custody jurisdiction?',
+        subitems:[
+          { label:'Constitutional vs cell-defined', status:'notstarted' },
+          { label:'Family unit vs individual rights', status:'notstarted' },
+          { label:'Divorce/inheritance/custody jurisdiction', status:'notstarted' },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l5', label:'Layer 5 — Legitimacy', short:'Legitimacy', pos:[8,12,16],
+    description:'AI role, law writing, judicial selection, transparency, accountability. How the system maintains integrity over time.',
+    items:[
+      { id:'5a', label:'5A — AI Governance', status:'notstarted',
+        desc:'Who owns/operates AI systems? Capture prevention? Audit mechanism? Conflict with elected body?',
+        subitems:[
+          { label:'Ownership and operation model', status:'notstarted' },
+          { label:'Capture prevention mechanism', status:'notstarted' },
+          { label:'Audit mechanism', status:'notstarted' },
+          { label:'AI vs elected body conflict resolution', status:'notstarted' },
+        ]
+      },
+      { id:'5b', label:'5B — Law Writing Process', status:'notstarted',
+        desc:'Cell law revision cycle? Body law revision process? Direct democracy, delegate-written, AI-drafted?',
+        subitems:[
+          { label:'Cell law revision cycle', status:'notstarted' },
+          { label:'Body law revision process', status:'notstarted' },
+        ]
+      },
+      { id:'5c', label:'5C — Judicial Selection', status:'notstarted',
+        desc:'Cell-level judges — elected, appointed, merit? Body-level arbiter selection moved to 1A (arbiter qualification standards) on 2026-09-13.',
+        subitems:[
+          { label:'Cell-level judge selection', status:'notstarted' },
+        ]
+      },
+      { id:'5d', label:'5D — Transparency Infrastructure', status:'notstarted',
+        desc:'Constitutional right to government data? Or cell-defined?', subitems:[] },
+      { id:'5e', label:'5E — Corruption Standard', status:'notstarted',
+        desc:'Cell-level corruption handling. Body floor minimum for bribery, judicial capture, election fraud.',
+        subitems:[
+          { label:'Cell-level corruption handling', status:'notstarted' },
+          { label:'Body floor minimum standard', status:'notstarted' },
+        ]
+      },
+    ]
+  },
+  {
+    id:'l6', label:'Layer 6 — Defense', short:'Defense', pos:[-8,12,16],
+    description:'External threats, internal enforcement, police function, intelligence constraints. The security architecture.',
+    items:[
+      { id:'6a', label:'6A — Cross-Cell Command', status:'notstarted',
+        desc:'Who commands when external threat triggers body-level response? Sunset/return to cells post-threat?',
+        subitems:[
+          { label:'Command structure during external threat', status:'notstarted' },
+          { label:'Sunset / return to cells post-threat', status:'notstarted' },
+        ]
+      },
+      { id:'6c', label:'6C — Police Function', status:'notstarted',
+        desc:'Cell-controlled entirely? Constitutional floor for conduct? Who polices the police?',
+        subitems:[
+          { label:'Cell control floor', status:'notstarted' },
+          { label:'Oversight mechanism', status:'notstarted' },
+        ]
+      },
+      { id:'6d', label:'6D — Intelligence Constraints', status:'notstarted',
+        desc:'Cell surveillance authority? Voluntary intel sharing? Evidentiary standard? Foreign intel authorization?',
+        subitems:[
+          { label:'Cell-level surveillance authority', status:'notstarted' },
+          { label:'Voluntary intel sharing rules', status:'notstarted' },
+          { label:'Evidentiary standard for citizen investigation', status:'notstarted' },
+          { label:'Foreign intelligence authorization', status:'notstarted' },
+        ]
+      },
+      { id:'6e', label:'6E — Threat Definition', status:'notstarted',
+        desc:'What threshold triggers body-level military response? Authorization requirement to prevent abuse?',
+        subitems:[
+          { label:'Threshold for body-level trigger', status:'notstarted' },
+          { label:'Authorization requirement', status:'notstarted' },
+        ]
+      },
+    ]
+  },
+],
+
+resolutionLog: [
+  { id:'1A — Structure', date:'2026-06-28', body:
+`Option D confirmed, then AUGMENTED by owner:
+  - Both parties independently submit a structured statement of argument —
+    a formal document pairing their legal/rights claim with a RAG-assembled
+    factual record, filtered and scoped by a judiciary committee.
+  - AI parses statements + constitutional text → ruling recommendation.
+  - Either party may reject → escalates to rotating panel of human arbiters.
+  - Panel ruling is final. Constitutional text only. No spirit-of-the-law.
+    No precedent accumulation.
+  Statement functions: (1) directs AI parsing from committee-vetted inputs,
+  (2) routes factual disputes to trial instead of arbitration,
+  (3) produces a higher-quality panel record on escalation.
+  SECOND-ORDER: judiciary committee now exists as a required component
+  → logged as 1A-sub (composition, selection, capture prevention).`},
+  { id:'1A — Glossary', date:'2026-06-28', body:
+`Immutable constitutional core.
+  - Philosophically derived at founding, cemented permanently.
+  - Amendment threshold: astronomical — structurally ABOVE the standard
+    additive process (3/4 + 75%). Exact threshold set at 2D.
+  - Clarifications and factual addenda permitted as companion annotations
+    ONLY — cannot alter the defined meaning of any core term.
+  - No governing body may redefine a glossary term via any lighter process.`},
+  { id:'1A-sub — Judiciary committee', date:'2026-09-13', body:
+`Hybrid of Options C and D (amended 2026-09-13):
+  - AI applies a published evidentiary rubric by default.
+  - Either party may contest and escalate, with counsel, to a
+    sortition-drawn committee bound by the same rubric.
+  - The rotating arbiter panel audits only when a decision is contested,
+    never by random sample.
+  SOURCE NOTE [RECALLED]: recorded from the project memory log. The log names
+  both a "sortition-drawn committee" and a "rotating arbiter panel" and does
+  not say whether they are the same body. Verify against the 2026-09-13
+  session transcript.`},
+  { id:'1C — Absorbs 6B', date:'2026-09-13', body:
+`Rogue cell enforcement (6B) merged into 1C.
+  Owner principle: merge what can be merged; simplicity and non-redundancy
+  are primary goals of the whole system.
+  6B original text (preserved, not deleted):
+    "If a cell violates the body constitution and refuses compliance, what
+    is the enforcement mechanism?"
+    Sub-items: economic sanctions mechanism · military authorization
+    threshold · isolation / representation loss.
+  The three sub-items now sit under 1C. 6B no longer appears as a node.`},
+  { id:'5C → 1A — Arbiter selection', date:'2026-09-13', body:
+`Body-level arbiter selection moved out of 5C into 1A (arbiter qualification
+  standards + selection). 5C keeps cell-level judge selection.
+  Original 5C sub-item (preserved): "Body-level arbiter selection".`},
+  { id:'AI role — principle', date:'2026-09-13', body:
+`  - Always contestable; audited only when contested.
+  - AI is infrastructure. It is governance only where it fills bureaucratic
+    holes and proves long-run utility.
+  - Can be phased out if it proves too contestable.
+  Recorded as a principle. 5A sub-items (ownership, capture prevention,
+  audit, AI vs elected body) stay not-started until the owner says whether
+  this principle closes any of them.`},
+],
+
+priorityQueue: [
+  { n:1,  item:'1A — Rights Arbitration Body structure', layer:'Foundation', blocker:'Yes — needed before 1B/1C can close', done:true },
+  { n:2,  item:'1A — Glossary requirement confirmation', layer:'Foundation', blocker:'Yes — needed before 1A closes', done:true },
+  { n:3,  item:'1A-sub — Judiciary committee (composition, selection, capture prevention)', layer:'Foundation', blocker:'Yes — gates 1A close (or bundle into 5C)', done:true },
+  { n:4,  item:'1A — Arbiter qualification standards (incl. body-level arbiter selection, from 5C) + scope limits', layer:'Foundation', blocker:'Yes — gates 1A close', done:false },
+  { n:5,  item:'1B — NAP edge cases (fraud, environment, coercion, negligence)', layer:'Foundation', blocker:'No', done:false },
+  { n:6,  item:'1C — Enforcement hierarchy against rogue cells (absorbs 6B)', layer:'Foundation', blocker:'No', done:false },
+  { n:7,  item:'2D — Coordination body full detail (incl. glossary amendment threshold)', layer:'Structure', blocker:'Partial — needed for Layer 5 legitimacy items', done:false },
+  { n:8,  item:'3A — Currency model', layer:'Economic', blocker:'No', done:false },
+  { n:9,  item:'3B — Property rights', layer:'Economic', blocker:'No', done:false },
+  { n:10, item:'5A — AI governance', layer:'Legitimacy', blocker:'No', done:false },
+  { n:11, item:'6A — Cross-cell military command', layer:'Defense', blocker:'No', done:false },
+  { n:12, item:'6E — Threat definition', layer:'Defense', blocker:'Partial — needed before 6A fully closes', done:false },
+],
+
+sessionRules: {
+  conversation: [
+    '<b>One gap at a time.</b> Present the gap, give analytical options with tradeoffs, let the owner decide. Do not bundle multiple gaps into one question.',
+    '<b>Axioms are fixed.</b> Do not re-open the axiom set. Build on it.',
+    '<b>Resolved items are permanent.</b> Nothing resolved is re-opened without the owner explicitly flagging it. Additive only.',
+    '<b>After each resolution:</b> log it cleanly, flag any residuals it surfaces, update the master checklist, then proceed to the next item.',
+    '<b>After each layer completes:</b> update the visualization — resolved nodes to RESOLVED, update descriptions, present the new file.',
+    '<b>No unsolicited suggestions.</b> If a stated position has a tension, surface it once, cleanly. If resolved, accept and move on. Do not re-surface resolved tensions.',
+    '<b>Maintain forensic precision.</b> Distinguish resolved (✅), in-progress (🔄), flagged residual (⚠️), not-started (⬜). Never mark something resolved unless the owner has explicitly closed it.',
+  ],
+  analytical: [
+    'Lead with the problem stated precisely, then options with tradeoffs.',
+    'Recommend only when there is a clear structural reason — label it as a recommendation, not a mandate.',
+    'Surface second-order effects of decisions (what does this unlock or complicate downstream?).',
+    'When a decision creates a new open item, add it to the checklist immediately — do not let residuals disappear.',
+  ],
+  format: [
+    'Master checklist shown after every resolution using the established tree format.',
+    'Resolutions logged in a clean block: [Item ID] — Resolved, followed by the mechanism.',
+    'Tensions flagged inline, not in a separate section, unless they affect multiple layers.',
+    'No filler, no summaries of what was just said, no "great choice" — log and proceed.',
+  ],
+  htmlUpdate: [
+    'Locate the item in the DATA object by id (this file — DATA is the single source of truth for all tabs and the 3D web).',
+    'Change status to \'resolved\' (or appropriate). Update the desc field with the resolution summary (1–2 sentences).',
+    'If subitems exist, update each subitem status individually.',
+    'Use targeted str_replace edits — do not rewrite the whole file.',
+    'Present the updated file. Note in the checklist: ✅ HTML updated — [item ID].',
+  ],
+  resume: `GOVERNMENT DESIGN PROJECT — RESUME
+
+This is a continuation of a structured government design project. Full state is in government_master_v2.html — the DATA object is the source of truth. Read it before responding.
+
+Current position: Layer 1A. Structure (Option D augmented) and glossary (immutable core) are RESOLVED (2026-06-28). 1A-sub judiciary committee is RESOLVED (2026-09-13, hybrid of Options C and D). Constitutional items c26–c30 were added 2026-09-13, so every constitutional item is resolved. 1C absorbed 6B; body-level arbiter selection moved from 5C to 1A. Open gates: arbiter qualification standards (including body-level arbiter selection), scope limits.
+
+Resume from: "1A — arbiter qualification standards and selection; scope limits."
+
+Rules: One gap at a time. Axioms are fixed. Nothing resolved is re-opened without explicit owner instruction. Show the master checklist after every resolution.`,
+},
+
+};
+</script>
+<script>
+'use strict';
+/* ═══════════════════════════════════════════════════════════════════════
+   APP — nav + section renderers. Vanilla JS, no frameworks, no build step.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+const STATUS_META = {
+  resolved:   { cls:'b-resolved',   label:'Resolved' },
+  inprogress: { cls:'b-inprogress', label:'In Progress' },
+  notstarted: { cls:'b-notstarted', label:'Not Started' },
+  flagged:    { cls:'b-flagged',    label:'Flagged' },
+};
+const DOT_COLOR = { resolved:'var(--green)', inprogress:'var(--amber)', notstarted:'var(--gray)', flagged:'var(--orange)' };
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function badge(status){ const m = STATUS_META[status] || STATUS_META.notstarted; return `<span class="badge ${m.cls}">${m.label}</span>`; }
+
+/* ── status math ────────────────────────────────────────────────────── */
+function layerStats(layer){
+  let r=0,i=0,n=0,total=0;
+  for (const it of layer.items){
+    const units = (it.subitems && it.subitems.length) ? it.subitems : [it];
+    for (const u of units){
+      total++;
+      if (u.status==='resolved') r++;
+      else if (u.status==='inprogress') i++;
+      else n++;
+    }
+  }
+  return { r, i, n, total };
+}
+function layerDotStatus(layer){
+  const s = layerStats(layer);
+  if (s.r === s.total) return 'resolved';
+  if (s.r > 0 || s.i > 0) return 'inprogress';
+  return 'notstarted';
+}
+function globalStats(){
+  let r = DATA.constitutional.items.length, i = 0, n = 0;
+  for (const l of DATA.layers){ const s = layerStats(l); r += s.r; i += s.i; n += s.n; }
+  return { r, i, n, total: r+i+n };
+}
+
+/* ── section registry ───────────────────────────────────────────────── */
+const LAYER_CODES = ['FND','STR','ECO','SOC','LEG','DEF'];
+const SECTIONS = [
+  { id:'dash',  code:'DSH', label:'Dashboard',            group:null },
+  { id:'axiom', code:'AXM', label:'Axioms',               group:null },
+  { id:'arch',  code:'ARC', label:'Core Architecture',    group:null },
+  { id:'const', code:'CON', label:'Constitutional',       group:'design', dot:()=> 'resolved', count:()=>{ const c=DATA.constitutional.items; return `${c.filter(x=>x.status==='resolved').length}/${c.length}`; } },
+  ...DATA.layers.map((l,idx)=>({
+    id:l.id, code:LAYER_CODES[idx], label:`${l.short}`, group:'design',
+    dot:()=>layerDotStatus(l),
+    count:()=>{ const s=layerStats(l); return `${s.r}/${s.total}`; },
+  })),
+  { id:'log',   code:'LOG', label:'Resolution Log',       group:'ops' },
+  { id:'queue', code:'QUE', label:'Priority Queue',       group:'ops' },
+  { id:'rules', code:'RUL', label:'Session Rules',        group:'ops' },
+  { id:'inbox', code:'INB', label:'Inbox',                group:'ops' },
+  { id:'web',   code:'WEB', label:'3D Design Web',        group:'ops' },
+];
+
+/* ── nav ────────────────────────────────────────────────────────────── */
+const navEl = document.getElementById('nav');
+const mainEl = document.getElementById('main');
+let activeSection = 'dash';
+
+function buildNav(){
+  let html = '';
+  let lastGroup;
+  for (const s of SECTIONS){
+    if (s.group !== lastGroup){
+      lastGroup = s.group;
+      if (s.group === 'design') html += `<div class="nav-sep">Design Layers</div>`;
+      if (s.group === 'ops')    html += `<div class="nav-sep">Operations</div>`;
+    }
+    const no = String(SECTIONS.indexOf(s)+1).padStart(2,'0');
+    const dot = s.dot ? `<span class="dot" style="background:${DOT_COLOR[s.dot()]}"></span>` : `<span class="dot" style="background:transparent"></span>`;
+    const count = s.count ? `<span class="nav-count">${s.count()}</span>` : '';
+    html += `<button class="nav-item${s.id===activeSection?' active':''}" data-sec="${s.id}"><span class="nav-no">№ ${no} ${esc(s.code)}</span>${dot}<span class="nav-label">${esc(s.label)}</span>${count}</button>`;
+  }
+  navEl.innerHTML = html;
+}
+navEl.addEventListener('click', e => {
+  const btn = e.target.closest('.nav-item');
+  if (!btn) return;
+  showSection(btn.dataset.sec);
+  document.getElementById('sidebar').classList.remove('open');
+});
+document.getElementById('menu-btn').addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+});
+
+function showSection(id){
+  activeSection = id;
+  for (const el of mainEl.querySelectorAll('.section')) el.classList.toggle('active', el.dataset.sec === id);
+  for (const el of navEl.querySelectorAll('.nav-item')) el.classList.toggle('active', el.dataset.sec === id);
+  // WEB is a const declared in a later <script> block. Referencing it before
+  // that block runs (initial mount, or if the Three.js CDN failed to load and
+  // the block errored) throws a TDZ ReferenceError — typeof does NOT guard a
+  // const in its dead zone. Guard with a try/catch so tab switching is robust
+  // even when the 3D module is unavailable.
+  let webApi = null;
+  try { webApi = WEB; } catch (_) { /* WEB not yet defined or failed to load */ }
+  if (webApi) { if (id === 'web') webApi.ensure(); else webApi.pause(); }
+}
+
+/* ── renderers ──────────────────────────────────────────────────────── */
+function secShell(id, eyebrow, title, lede, inner){
+  return `<div class="section" data-sec="${id}" id="sec-${id}">
+    <div class="eyebrow">${esc(eyebrow)}</div>
+    <h2 class="sec-title">${esc(title)}</h2>
+    ${lede ? `<p class="sec-lede">${lede}</p>` : ''}
+    ${inner}
+  </div>`;
+}
+
+function itemCard(item){
+  const subs = (item.subitems||[]).map(s =>
+    `<div class="subitem"><span class="badge ${STATUS_META[s.status].cls}">${STATUS_META[s.status].label}</span><span class="slabel">${esc(s.label)}</span></div>`
+  ).join('');
+  return `<div class="card" data-item="${item.id}">
+    <button class="card-head">
+      <span class="cid">${esc(item.id.toUpperCase())}</span>
+      <span class="clabel">${esc(item.label.replace(/^\S+\s—\s/,''))}</span>
+      ${badge(item.status)}
+      <span class="chev">▸</span>
+    </button>
+    <div class="card-body">
+      <div class="desc">${esc(item.desc||'')}</div>
+      ${subs ? `<div style="margin-top:12px">${subs}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderDashboard(){
+  const g = globalStats();
+  const pctDone = Math.round(g.r / g.total * 100);
+  const bars = [
+    { name:'Constitutional Layer', target:'const', r:DATA.constitutional.items.filter(x=>x.status==='resolved').length, i:0, total:DATA.constitutional.items.length },
+    ...DATA.layers.map(l => ({ name:l.label, target:l.id, ...layerStats(l) })),
+  ].map(b => `
+    <div class="layer-bar">
+      <div class="lb-head">
+        <span class="lb-name" data-goto="${b.target}">${esc(b.name)}</span>
+        <span class="lb-frac">${b.r} resolved · ${b.i||0} in progress · ${b.total} units</span>
+      </div>
+      <div class="track">
+        <div class="fill-g" style="width:${b.r/b.total*100}%"></div>
+        <div class="fill-a" style="width:${(b.i||0)/b.total*100}%"></div>
+      </div>
+    </div>`).join('');
+
+  const queue = DATA.priorityQueue.map(q => `
+    <tr class="${q.done?'done':''}">
+      <td>${q.n}</td><td>${esc(q.item)} ${q.done?badge('resolved'):''}</td>
+      <td>${esc(q.layer)}</td><td>${esc(q.blocker)}</td>
+    </tr>`).join('');
+
+  return secShell('dash','Project State','Master Dashboard',
+    `Full-stack ideal government design from first principles — constitutional layer through defense. ` +
+    `State as of <b style="color:var(--ink)">${DATA.meta.stateDate}</b>. ${esc(DATA.meta.position)}`,
+    `
+    <div class="notice"><b>State supersedes brief v1.0.</b> The 2026-06-28 session resolved the 1A structure (Option D augmented) and the glossary (immutable constitutional core) after the brief was written. Decisions logged 2026-09-13 are applied: 1A-sub resolved (hybrid of Options C and D), constitutional items c26–c30 added, 1C absorbed 6B, body-level arbiter selection moved from 5C to 1A. Active gap: <b>1A — arbiter qualification standards and scope limits</b>.</div>
+    <div class="stat-row">
+      <div class="stat s-green"><div class="n">${g.r}</div><div class="l">Resolved units</div></div>
+      <div class="stat s-amber"><div class="n">${g.i}</div><div class="l">In progress</div></div>
+      <div class="stat s-gray"><div class="n">${g.n}</div><div class="l">Not started</div></div>
+      <div class="stat s-gold"><div class="n">${pctDone}%</div><div class="l">System resolved</div></div>
+    </div>
+    <h3 class="block-title">Layer Progress</h3>
+    ${bars}
+    <h3 class="block-title">Open Items — Priority Order</h3>
+    <table class="ptable">
+      <tr><th>#</th><th>Item</th><th>Layer</th><th>Blocker</th></tr>
+      ${queue}
+    </table>`);
+}
+
+function renderAxioms(){
+  const ax = DATA.axioms.map(a => `<div class="axiom"><h4>${esc(a.name)}</h4><p>${esc(a.text)}</p></div>`).join('');
+  return secShell('axiom','Section 2 — Immutable','Axiom Set',
+    'Established philosophical priors. Accepted as given. Built on, never re-litigated.', ax);
+}
+
+function renderArch(){
+  const blocks = DATA.coreArchitecture.map(b => `
+    <h3 class="block-title">${esc(b.name)}</h3>
+    <ul style="list-style:none">${b.points.map(p=>`<li style="padding:6px 0 6px 18px; position:relative; color:var(--ink-dim); font-size:13.5px; border-bottom:1px dotted var(--line-soft)"><span style="position:absolute; left:0; color:var(--gold)">·</span>${esc(p)}</li>`).join('')}</ul>`).join('');
+  return secShell('arch','Section 3 — Resolved','Core Architecture',
+    'Resolved structural frameworks. Nothing here is re-opened without an explicit owner flag. Additive only.', blocks);
+}
+
+function renderConst(){
+  const c = DATA.constitutional;
+  return secShell('const',`${c.items.filter(x=>x.status==='resolved').length} / ${c.items.length} Resolved`,'Constitutional Layer',
+    esc(c.description), c.items.map(itemCard).join(''));
+}
+
+function renderLayer(l, idx){
+  const s = layerStats(l);
+  return secShell(l.id, `Layer ${idx+1} · ${s.r}/${s.total} units resolved`, l.label.replace(/^Layer \d+ — /,''),
+    esc(l.description), l.items.map(itemCard).join(''));
+}
+
+function renderLog(){
+  const logs = DATA.resolutionLog.map(r => `
+    <div class="reslog"><span class="rl-title">${esc(r.id)} — RESOLVED</span>  <span class="rl-date">${esc(r.date)}</span>
+
+${esc(r.body)}</div>`).join('');
+  return secShell('log','Append-Only','Resolution Log',
+    'Verbatim mechanism records for every closed gate beyond the constitutional layer. Historical preservation: entries are never deleted, only annotated.', logs);
+}
+
+function renderQueue(){
+  const rows = DATA.priorityQueue.map(q => `
+    <tr class="${q.done?'done':''}">
+      <td>${q.n}</td><td>${esc(q.item)} ${q.done?badge('resolved'):''}</td>
+      <td>${esc(q.layer)}</td><td>${esc(q.blocker)}</td>
+    </tr>`).join('');
+  return secShell('queue','Section 8','Priority Queue',
+    'Open items in resolution order. Blockers gate downstream layers.',
+    `<table class="ptable"><tr><th>#</th><th>Item</th><th>Layer</th><th>Blocker</th></tr>${rows}</table>`);
+}
+
+function renderRules(){
+  const r = DATA.sessionRules;
+  const list = arr => `<ol class="rule-list">${arr.map(x=>`<li>${x}</li>`).join('')}</ol>`;
+  return secShell('rules','Section 6 — Protocol','Session Rules',
+    'Conversation, analytical, format, and update protocols governing every design session.',
+    `<h3 class="block-title">Conversation Protocol</h3>${list(r.conversation)}
+     <h3 class="block-title">Analytical Protocol</h3>${list(r.analytical)}
+     <h3 class="block-title">Format Rules</h3>${list(r.format)}
+     <h3 class="block-title">File Update Protocol</h3>${list(r.htmlUpdate)}
+     <h3 class="block-title">Session Resume Block</h3>
+     <div class="reslog" style="border-left-color:var(--gold)">${esc(r.resume)}</div>`);
+}
+
+function renderInbox(){
+  return secShell('inbox','Submissions','Inbox',
+    'Paste text, for example the result of a voice conversation with an LLM, and send it to the hub over the tailnet. Each submission is saved as one file in a folder. Nothing here changes the registry: reading and ingesting submissions is a separate step the owner approves.',
+    `<div class="inbox">
+      <label for="ib-endpoint">Hub endpoint</label>
+      <input id="ib-endpoint" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://hub-name.tailnet-name.ts.net:8443">
+      <div class="ib-row">
+        <div><label for="ib-title">Title (optional)</label><input id="ib-title" type="text" maxlength="120" autocomplete="off"></div>
+        <div><label for="ib-source">Source</label>
+          <select id="ib-source">
+            <option value="voice-llm">Voice conversation with an LLM</option>
+            <option value="note">Typed note</option>
+            <option value="other">Other</option>
+          </select></div>
+      </div>
+      <label for="ib-text">Text</label>
+      <textarea id="ib-text" spellcheck="true"></textarea>
+      <div class="ib-actions">
+        <button id="ib-send" class="ib-btn" type="button">Save to inbox</button>
+        <button id="ib-clear" class="ib-btn ghost" type="button">Clear</button>
+        <span id="ib-count"></span>
+      </div>
+      <div id="ib-status" role="status" aria-live="polite"></div>
+    </div>`);
+}
+
+/* Inbox behaviour. Browser storage keeps only per-browser conveniences (the
+   endpoint and an unsent draft) and every access is wrapped: it may be absent. */
+function wireInbox(){
+  const KEY_EP = 'kig.inbox.endpoint', KEY_DRAFT = 'kig.inbox.draft';
+  const $ = id => document.getElementById(id);
+  const el = { ep:$('ib-endpoint'), title:$('ib-title'), source:$('ib-source'), text:$('ib-text'),
+               send:$('ib-send'), clear:$('ib-clear'), count:$('ib-count'), status:$('ib-status') };
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch(_) { return null; } },
+    set(k,v){ try { localStorage.setItem(k,v); } catch(_) { /* storage unavailable */ } },
+    del(k){ try { localStorage.removeItem(k); } catch(_) { /* storage unavailable */ } },
+  };
+  const say = (cls, msg) => { el.status.className = cls; el.status.textContent = msg; };
+  const isLocal = u => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u);
+  const normalize = v => v.trim().replace(/\/+$/,'');
+
+  el.ep.value = store.get(KEY_EP) || DATA.meta.inbox.endpoint || '';
+  try {
+    const d = JSON.parse(store.get(KEY_DRAFT) || 'null');
+    if (d && typeof d.text === 'string') { el.text.value = d.text; el.title.value = d.title || ''; if (d.source) el.source.value = d.source; }
+  } catch(_) { /* a bad draft is ignored, never fatal */ }
+
+  const refresh = () => { el.count.textContent = `${el.text.value.length.toLocaleString()} characters`; };
+  const saveDraft = () => {
+    if (el.text.value) store.set(KEY_DRAFT, JSON.stringify({ text:el.text.value, title:el.title.value, source:el.source.value }));
+    else store.del(KEY_DRAFT);
+  };
+  for (const x of [el.text, el.title, el.source]) x.addEventListener('input', () => { refresh(); saveDraft(); });
+  el.ep.addEventListener('change', () => { const v = normalize(el.ep.value); el.ep.value = v; if (v) store.set(KEY_EP, v); else store.del(KEY_EP); });
+  el.clear.addEventListener('click', () => { el.text.value = ''; el.title.value = ''; saveDraft(); refresh(); say('', ''); });
+
+  el.send.addEventListener('click', async () => {
+    const ep = normalize(el.ep.value);
+    if (!/^https?:\/\//.test(ep)) return say('err', 'No endpoint set. Enter the hub address (https://...) in the Hub endpoint box first. Your text is unchanged.');
+    if (location.protocol === 'https:' && ep.startsWith('http://') && !isLocal(ep)) return say('err', 'This page is served over https, so the browser blocks an http:// endpoint. Use the https address from tailscale serve. Your text is unchanged.');
+    const text = el.text.value;
+    if (!text.trim()) return say('err', 'Nothing to send: the text box is empty.');
+    store.set(KEY_EP, ep);
+    el.send.disabled = true; say('busy', 'Sending…');
+    try {
+      const res = await fetch(ep + '/submit', { method:'POST', headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({ text, title: el.title.value, source: el.source.value }) });
+      let data = null; try { data = await res.json(); } catch(_) { /* non-JSON reply */ }
+      if (res.ok && data && data.ok === true) {
+        el.text.value = ''; el.title.value = ''; saveDraft(); refresh();
+        say('ok', `Saved as ${data.file} (${data.bytes} bytes). The text box was cleared.`);
+      } else {
+        say('err', `The hub refused it (HTTP ${res.status}): ${data && data.error ? data.error : 'no detail returned'}. Your text is still here.`);
+      }
+    } catch (_) {
+      say('err', 'Could not reach the endpoint. Check that this device is on the tailnet and the address is right. Your text is still here.');
+    } finally { el.send.disabled = false; }
+  });
+  refresh();
+}
+
+function renderWebSection(){
+  return `<div class="section" data-sec="web" id="sec-web">
+    <div id="web-wrap">
+      <div id="web-canvas-host"></div>
+      <div id="web-hud">fps <b><span id="w-fps">--</span></b><br>nodes <b><span id="w-nodes">--</span></b><br>draws <b><span id="w-draws">--</span></b><br>state <b><span id="w-state">EXPLORE</span></b></div>
+      <div id="web-legend">
+        <div><span style="background:var(--green)"></span>Resolved</div>
+        <div><span style="background:var(--amber)"></span>In Progress</div>
+        <div><span style="background:var(--gray); border:1px solid var(--ink-faint)"></span>Not Started</div>
+        <div><span style="background:var(--orange)"></span>Flagged</div>
+        <div><span style="background:var(--blue); width:12px; height:12px; border-radius:3px"></span>Layer Hub</div>
+        <div><span style="background:var(--gold); width:12px; height:12px; border-radius:3px"></span>Constitutional Core</div>
+      </div>
+      <div id="web-detail"><button id="web-close">✕</button><h2 id="wd-title">—</h2><div id="wd-body"></div></div>
+      <div id="web-tooltip"></div>
+      <div id="web-controls">drag orbit · scroll zoom · click node inspect · esc close</div>
+    </div>
+  </div>`;
+}
+
+/* ── mount ──────────────────────────────────────────────────────────── */
+function mount(){
+  let html = renderDashboard() + renderAxioms() + renderArch() + renderConst();
+  DATA.layers.forEach((l, idx) => { html += renderLayer(l, idx); });
+  html += renderLog() + renderQueue() + renderRules() + renderInbox() + renderWebSection();
+  mainEl.innerHTML = html;
+  wireInbox();
+  buildNav();
+  showSection('dash');
+
+  // Masthead + colophon live counts
+  const g = globalStats();
+  document.getElementById('brand-stats').textContent =
+    `units ${g.total} ┊ resolved ${g.r} ┊ layers 6`;
+  document.getElementById('colo-units').textContent = String(g.total);
+
+  // Card expand/collapse (delegated)
+  mainEl.addEventListener('click', e => {
+    const head = e.target.closest('.card-head');
+    if (head) { head.parentElement.classList.toggle('open'); return; }
+    const goto = e.target.closest('[data-goto]');
+    if (goto) showSection(goto.dataset.goto);
+  });
+
+  // Keyboard nav — ↑↓ cycle sections, ↵/→ open first collapsed card, esc close all
+  window.addEventListener('keydown', e => {
+    // Typing in a form field must never trigger section navigation.
+    if (e.target && e.target.closest && e.target.closest('input, textarea, select')) return;
+    if (e.code === 'ArrowUp' || e.code === 'ArrowDown'){
+      e.preventDefault();
+      const i = SECTIONS.findIndex(s => s.id === activeSection);
+      const next = (i + (e.code==='ArrowDown' ? 1 : -1) + SECTIONS.length) % SECTIONS.length;
+      showSection(SECTIONS[next].id);
+    } else if (e.code === 'Enter' || e.code === 'ArrowRight'){
+      const sec = mainEl.querySelector('.section.active');
+      const closed = sec && sec.querySelector('.card:not(.open)');
+      if (closed) closed.classList.add('open');
+    } else if (e.code === 'ArrowLeft'){
+      const sec = mainEl.querySelector('.section.active');
+      const opened = sec && [...sec.querySelectorAll('.card.open')].pop();
+      if (opened) opened.classList.remove('open');
+    } else if (e.code === 'Escape'){
+      for (const c of mainEl.querySelectorAll('.card.open')) c.classList.remove('open');
+    }
+  });
+}
+mount();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+/* ═══════════════════════════════════════════════════════════════════════
+   WEB — Three.js r128 3D design web. Lazy-initialized when tab opens.
+   Derives its node graph from the same DATA object as the document tabs.
+
+   PERFORMANCE BUDGET (enforced):
+     - 30 FPS minimum, 60 nominal
+     - < 150 draw calls: nodes are individual meshes (121 on 2026-10-04), ALL
+       edges are merged into ONE LineSegments draw call, +ring = 123 draw calls
+       measured in headless Chromium at 1128x900 (renderer.info.render.calls)
+     - 3 lights (ambient + key point + fill point)
+     - ZERO allocations in the animate loop — all scratch vectors cached
+     - No Math.sqrt in hot paths (no distance culling required at this
+       node count; raycast is event-driven, not per-frame)
+   Scale: 1.0 unit = 1.0 meter (abstract graph space).
+   r128 notes: no CapsuleGeometry (silent fail), OrbitControls vendored
+   inline as minimal drag/zoom implementation.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+const WEB = (() => {
+  // ── Constants (colors from CSS palette, hex mirrors) ─────────────────
+  // Hex mirrors of the :root day-mode palette [VERIFIED from hub.css]
+  const COL = {
+    BG:         0xF4ECD4,   // sunken paper
+    RESOLVED:   0x4a7048,   // --c-tools green
+    INPROGRESS: 0xB85A2E,   // copper
+    NOTSTARTED: 0xA99B84,   // muted tan
+    FLAGGED:    0xD17A3A,   // --c-hardware
+    LAYER:      0x2a5a8f,   // --c-data blue
+    CONST_HUB:  0xB85A2E,   // copper
+    EDGE:       0x8B7758,   // leather hairline
+  };
+  const AUTOROT_SPEED = 0.25;   // rad/s hub self-rotation
+  const LERP_SCALE    = 0.12;   // hover scale lerp factor
+
+  // ── Module state ─────────────────────────────────────────────────────
+  let inited = false, running = false;
+  let renderer, scene, camera, clock, raycaster, mouse;
+  let hubMesh, hubRing;
+  let host, tooltipEl, detailEl;
+  const nodeObjects = [];       // { mesh, data, type }
+  const glowTargets = [];       // { mesh, base, speed, phase }
+  let hoveredNode = null, selectedNode = null, detailOpen = false;
+
+  // Cached scratch objects — the ONLY vectors used in the animate loop.
+  const _scaleTarget = new THREE.Vector3();
+  let fpsSmooth = 60;
+
+  // ── Graph data derived from DATA ─────────────────────────────────────
+  function graphLayers(){
+    return [
+      { ...DATA.constitutional, color:COL.CONST_HUB },
+      ...DATA.layers.map(l => ({ ...l, color:COL.LAYER })),
+    ];
+  }
+
+  // ── Geometry + material pools (shared, module scope) ─────────────────
+  let _GEO, _MAT;
+  function initPools(){
+    _GEO = {
+      hub:     new THREE.IcosahedronGeometry(2.2, 2),
+      layer:   new THREE.OctahedronGeometry(1.4, 1),
+      item:    new THREE.SphereGeometry(0.45, 10, 8),
+      subitem: new THREE.SphereGeometry(0.22, 8, 6),
+      ring:    new THREE.TorusGeometry(2.6, 0.06, 8, 48),
+    };
+    const mk = (color, opacity=1, wire=false) => new THREE.MeshStandardMaterial({
+      color, emissive:color, emissiveIntensity:0.18,
+      metalness:0.1, roughness:0.75,
+      transparent:opacity<1, opacity, wireframe:wire,
+    });
+    _MAT = {
+      hub:        mk(COL.CONST_HUB),
+      layer:      mk(COL.LAYER, 0.9),
+      resolved:   mk(COL.RESOLVED),
+      inprogress: mk(COL.INPROGRESS),
+      notstarted: mk(COL.NOTSTARTED, 0.7, true),
+      flagged:    mk(COL.FLAGGED),
+      ring:       new THREE.MeshStandardMaterial({ color:COL.LAYER, emissive:COL.LAYER, emissiveIntensity:0.3, transparent:true, opacity:0.25 }),
+      edges:      new THREE.LineBasicMaterial({ color:COL.EDGE, transparent:true, opacity:0.5 }),
+    };
+  }
+  const statMat = s => _MAT[s] || _MAT.notstarted;
+
+  // ── Node + merged-edge builders ──────────────────────────────────────
+  function makeNode(geo, mat, pos, data, type, pulse){
+    const mesh = new THREE.Mesh(geo, mat.clone());
+    mesh.position.copy(pos);
+    scene.add(mesh);
+    nodeObjects.push({ mesh, data, type });
+    if (pulse) glowTargets.push({ mesh, base:pulse.base, speed:pulse.speed, phase:pulse.phase });
+    return mesh;
+  }
+
+  function buildGraph(){
+    const layers = graphLayers();
+    const edgeVerts = [];               // flat positions for ONE LineSegments
+    const pushEdge = (a, b) => { edgeVerts.push(a.x,a.y,a.z, b.x,b.y,b.z); };
+
+    // Hub
+    const hubData = layers[0];
+    const hubPos = new THREE.Vector3(...hubData.pos);
+    hubMesh = makeNode(_GEO.hub, _MAT.hub, hubPos, hubData, 'hub', { base:0.6, speed:0.8, phase:0 });
+    hubRing = new THREE.Mesh(_GEO.ring, _MAT.ring);
+    hubRing.rotation.x = Math.PI/4;
+    scene.add(hubRing);
+
+    // Layers 1–6
+    for (let li = 1; li < layers.length; li++){
+      const layer = layers[li];
+      const lp = new THREE.Vector3(...layer.pos);
+      makeNode(_GEO.layer, _MAT.layer, lp, layer, 'layer', { base:0.35, speed:0.5+li*0.1, phase:li*0.8 });
+      pushEdge(hubPos, lp);
+
+      const count = layer.items.length;
+      const awayDir = lp.clone().normalize();
+      const perp1 = new THREE.Vector3(-awayDir.z, 0, awayDir.x).normalize();
+      const perp2 = new THREE.Vector3().crossVectors(awayDir, perp1).normalize();
+
+      layer.items.forEach((item, ii) => {
+        const t = (ii / Math.max(count-1,1)) * Math.PI * 2;
+        const r = 3.2 + (ii % 2) * 0.8;
+        const ip = lp.clone()
+          .add(perp1.clone().multiplyScalar(Math.cos(t)*r*0.6))
+          .add(perp2.clone().multiplyScalar(Math.sin(t)*r*0.6))
+          .add(awayDir.clone().multiplyScalar(r));
+        const pulse = item.status==='inprogress' ? { base:0.5, speed:1.5, phase:ii*0.5 } : null;
+        makeNode(_GEO.item, statMat(item.status), ip, item, 'item', pulse);
+        pushEdge(lp, ip);
+
+        (item.subitems||[]).forEach((sub, si) => {
+          const st = (si / Math.max(item.subitems.length-1,1)) * Math.PI * 2;
+          const sp = ip.clone().add(new THREE.Vector3(Math.cos(st)*1.4, Math.sin(st)*0.4, Math.sin(st)*1.4));
+          const spulse = sub.status==='inprogress' ? { base:0.5, speed:1.8, phase:si*0.7 } : null;
+          makeNode(_GEO.subitem, statMat(sub.status), sp, { ...sub, parentItem:item }, 'subitem', spulse);
+          pushEdge(ip, sp);
+        });
+      });
+    }
+
+    // Hub items (constitutional) as a resolved halo around the core
+    const cItems = hubData.items;
+    cItems.forEach((item, ii) => {
+      const t = (ii / cItems.length) * Math.PI * 2;
+      const y = Math.sin(ii * 1.7) * 2.2;
+      const ip = new THREE.Vector3(Math.cos(t)*6.5, y, Math.sin(t)*6.5);
+      makeNode(_GEO.item, statMat(item.status), ip, item, 'item', null);
+      pushEdge(hubPos, ip);
+    });
+
+    // ONE merged edge draw call
+    const eGeo = new THREE.BufferGeometry();
+    eGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgeVerts, 3));
+    scene.add(new THREE.LineSegments(eGeo, _MAT.edges));
+  }
+
+  // ── Orbit (minimal inline; r128 has no bundled OrbitControls) ────────
+  let theta = Math.PI*0.15, phi = Math.PI*0.38, radius = 48;
+  const camTarget = new THREE.Vector3(0, 2, 0);
+  function applyOrbit(){
+    camera.position.set(
+      camTarget.x + radius*Math.sin(phi)*Math.sin(theta),
+      camTarget.y + radius*Math.cos(phi),
+      camTarget.z + radius*Math.sin(phi)*Math.cos(theta)
+    );
+    camera.lookAt(camTarget);
+  }
+
+  // ── Interaction ──────────────────────────────────────────────────────
+  const S_BADGE = { resolved:'✅ Resolved', inprogress:'🔄 In Progress', notstarted:'⬜ Not Started', flagged:'⚠️ Flagged' };
+  const S_COLOR = { resolved:'var(--green)', inprogress:'var(--amber)', notstarted:'var(--ink-faint)', flagged:'var(--orange)' };
+
+  function openDetail(nodeObj){
+    const d = nodeObj.data;
+    document.getElementById('wd-title').textContent = (d.label||'').replace(/\n/g,' ');
+    let html = '';
+    if (d.description) html += `<p style="margin-bottom:10px;color:var(--ink-dim)">${esc(d.description)}</p>`;
+    if (nodeObj.type==='hub' || nodeObj.type==='layer'){
+      const items = d.items||[];
+      html += `<div style="font-family:var(--mono);font-size:11px;color:var(--gold);margin:8px 0 4px">ITEMS (${items.length})</div>`;
+      items.forEach(it => { html += `<div class="wd-status" style="color:${S_COLOR[it.status]}">${S_BADGE[it.status]} &nbsp; ${esc(it.label)}</div>`; });
+    } else {
+      html += `<div class="wd-status" style="color:${S_COLOR[d.status]};margin-bottom:8px">${S_BADGE[d.status]}</div>`;
+      if (d.desc) html += `<p style="color:var(--ink-dim);margin-bottom:10px">${esc(d.desc)}</p>`;
+      if (d.subitems && d.subitems.length){
+        html += `<div style="font-family:var(--mono);font-size:11px;color:var(--gold);margin:8px 0 4px">SUB-ITEMS</div>`;
+        d.subitems.forEach(s => { html += `<div class="wd-status" style="color:${S_COLOR[s.status]}">${S_BADGE[s.status]} &nbsp; ${esc(s.label)}</div>`; });
+      }
+      if (d.parentItem) html += `<p style="color:var(--ink-faint);margin-top:8px">Parent: ${esc(d.parentItem.label)}</p>`;
+    }
+    document.getElementById('wd-body').innerHTML = html;
+    detailEl.style.display = 'block';
+    detailOpen = true;
+    document.getElementById('w-state').textContent = 'DETAIL';
+  }
+  function closeDetail(){
+    detailEl.style.display = 'none';
+    detailOpen = false; selectedNode = null;
+    document.getElementById('w-state').textContent = 'EXPLORE';
+  }
+
+  function bindEvents(){
+    let dragging = false, px=0, py=0, downX=0, downY=0;
+    const canvas = renderer.domElement;
+
+    canvas.addEventListener('mousedown', e => { dragging=true; px=e.clientX; py=e.clientY; downX=e.clientX; downY=e.clientY; });
+    window.addEventListener('mouseup', () => { dragging=false; });
+    canvas.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      mouse.x = ((e.clientX-rect.left)/rect.width)*2 - 1;
+      mouse.y = -((e.clientY-rect.top)/rect.height)*2 + 1;
+
+      if (dragging && !detailOpen){
+        theta -= (e.clientX-px)*0.006;
+        phi = Math.max(0.1, Math.min(Math.PI-0.1, phi + (e.clientY-py)*0.006));
+        px=e.clientX; py=e.clientY;
+        applyOrbit();
+        return;
+      }
+      // Hover raycast — event-driven, not per-frame
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(nodeObjects.map(n=>n.mesh));
+      if (hits.length){
+        const nodeObj = nodeObjects.find(n => n.mesh === hits[0].object);
+        hoveredNode = nodeObj;
+        canvas.style.cursor = 'pointer';
+        tooltipEl.textContent = (nodeObj.data.label||'').replace(/\n/g,' ');
+        tooltipEl.style.display = 'block';
+        tooltipEl.style.left = (e.clientX - rect.left + 14) + 'px';
+        tooltipEl.style.top  = (e.clientY - rect.top - 10) + 'px';
+      } else {
+        hoveredNode = null;
+        canvas.style.cursor = 'default';
+        tooltipEl.style.display = 'none';
+      }
+    });
+    canvas.addEventListener('wheel', e => {
+      radius = Math.max(10, Math.min(120, radius + e.deltaY*0.05));
+      applyOrbit();
+    }, { passive:true });
+    canvas.addEventListener('click', e => {
+      if (Math.abs(e.clientX-downX) > 5 || Math.abs(e.clientY-downY) > 5) return;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(nodeObjects.map(n=>n.mesh));
+      if (hits.length){
+        const nodeObj = nodeObjects.find(n => n.mesh === hits[0].object);
+        if (nodeObj){ selectedNode = nodeObj; openDetail(nodeObj); }
+      }
+    });
+    // Touch: single-finger orbit, tap to inspect
+    let tX=0, tY=0, tDownX=0, tDownY=0;
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length===1){ tX=tDownX=e.touches[0].clientX; tY=tDownY=e.touches[0].clientY; }
+    }, { passive:true });
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length===1 && !detailOpen){
+        theta -= (e.touches[0].clientX-tX)*0.006;
+        phi = Math.max(0.1, Math.min(Math.PI-0.1, phi + (e.touches[0].clientY-tY)*0.006));
+        tX=e.touches[0].clientX; tY=e.touches[0].clientY;
+        applyOrbit();
+      }
+    }, { passive:true });
+    canvas.addEventListener('touchend', e => {
+      if (Math.abs(tX-tDownX) < 8 && Math.abs(tY-tDownY) < 8){
+        const rect = canvas.getBoundingClientRect();
+        mouse.x = ((tX-rect.left)/rect.width)*2 - 1;
+        mouse.y = -((tY-rect.top)/rect.height)*2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(nodeObjects.map(n=>n.mesh));
+        if (hits.length){
+          const nodeObj = nodeObjects.find(n => n.mesh === hits[0].object);
+          if (nodeObj){ selectedNode = nodeObj; openDetail(nodeObj); }
+        }
+      }
+    });
+    document.getElementById('web-close').addEventListener('click', closeDetail);
+    window.addEventListener('keydown', e => { if (e.code==='Escape') closeDetail(); });
+    window.addEventListener('resize', onResize);
+  }
+
+  function onResize(){
+    if (!inited || !host) return;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  // ── Animate loop (allocation-free) ───────────────────────────────────
+  function animate(){
+    if (!running) return;
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.1);
+    const t  = clock.elapsedTime;
+
+    if (!detailOpen){
+      hubMesh.rotation.y += dt * AUTOROT_SPEED;
+      hubMesh.rotation.x += dt * 0.08;
+    }
+    hubRing.rotation.z += dt * 0.18;
+    hubRing.rotation.x += dt * 0.06;
+
+    // Glow pulses
+    for (let i = 0; i < glowTargets.length; i++){
+      const g = glowTargets[i];
+      g.mesh.material.emissiveIntensity = Math.max(0.05, g.base*0.4 + Math.sin(t*g.speed + g.phase)*0.12);
+    }
+    // Hover/selection scale (cached scratch vector — zero allocation)
+    for (let i = 0; i < nodeObjects.length; i++){
+      const n = nodeObjects[i];
+      const s = (n===selectedNode) ? 1.35 : (n===hoveredNode) ? 1.18 : 1.0;
+      _scaleTarget.set(s, s, s);
+      n.mesh.scale.lerp(_scaleTarget, LERP_SCALE);
+    }
+    // HUD
+    fpsSmooth = fpsSmooth*0.95 + (1/Math.max(dt,0.001))*0.05;
+    document.getElementById('w-fps').textContent = Math.round(fpsSmooth);
+
+    renderer.render(scene, camera);
+    document.getElementById('w-draws').textContent = renderer.info.render.calls;
+  }
+
+  // ── Public API ───────────────────────────────────────────────────────
+  function ensure(){
+    if (inited){ resume(); return; }
+    try {
+      host = document.getElementById('web-canvas-host');
+      tooltipEl = document.getElementById('web-tooltip');
+      detailEl = document.getElementById('web-detail');
+
+      renderer = new THREE.WebGLRenderer({ antialias:true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      host.appendChild(renderer.domElement);
+      console.log('✓ Phase 0: Renderer');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(COL.BG);
+      scene.fog = new THREE.FogExp2(COL.BG, 0.012);
+      scene.add(new THREE.AmbientLight(0xfff6e0, 1.35));
+      const key = new THREE.PointLight(0xffffff, 1.1, 120); key.position.set(20,40,30); scene.add(key);
+      const fill = new THREE.PointLight(0xB85A2E, 0.5, 90); fill.position.set(-20,-10,-10); scene.add(fill);
+      console.log('✓ Phase I: World anchor + lighting (3 lights)');
+
+      camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
+      clock = new THREE.Clock();
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      initPools();
+      buildGraph();
+      console.log(`✓ Phase II: Actors (${nodeObjects.length} nodes, edges merged → 1 draw call)`);
+
+      bindEvents();
+      console.log('✓ Phase 1.5: Input (orbit + raycaster, event-driven)');
+
+      onResize();
+      applyOrbit();
+      document.getElementById('w-nodes').textContent = nodeObjects.length;
+
+      inited = true; running = true;
+      animate();
+      console.log('✓ Phase IV: Animate loop started (allocation-free)');
+    } catch(err){
+      host.innerHTML = `<div style="color:var(--orange);padding:40px;font-family:var(--mono)"><h2>3D Init Error</h2><pre>${esc(err.message)}\n${esc(err.stack||'')}</pre></div>`;
+    }
+  }
+  function resume(){
+    if (!inited || running) { if(inited){ onResize(); } return; }
+    running = true; clock.getDelta(); onResize(); animate();
+  }
+  function pause(){ running = false; }
+
+  return { ensure, pause };
+})();
+</script>
+</body></html>
